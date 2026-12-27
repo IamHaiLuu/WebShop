@@ -93,10 +93,12 @@ export interface CheckoutPricingConfig {
 export interface CheckoutPricingBreakdown {
     isDomesticVietnam: boolean;
     subtotalUsd: string;
+    discountUsd: string;
     shippingFeeUsd: string;
     totalUsd: string;
     exchangeRateUsdToVnd: number;
     subtotalVnd: number;
+    discountVnd: number;
     shippingFeeVnd: number;
     totalVnd: number;
     vnpAmountMinor: number;
@@ -114,20 +116,28 @@ export function calculateCheckoutPricing(
     subtotalUsdInput: string | number,
     country: string | null | undefined,
     config: CheckoutPricingConfig,
+    discountUsdInput: string | number = 0,
 ): CheckoutPricingBreakdown {
     const domestic = isVietnamCountry(country);
     const subtotalCents = usdToCents(subtotalUsdInput);
+    const rawDiscountCents = usdToCents(discountUsdInput);
+    const discountCents = Math.min(subtotalCents, Math.max(0, rawDiscountCents));
     const shippingCents = usdToCents(
         domestic ? config.domesticShippingFeeUsd : config.internationalShippingFeeUsd,
     );
-    const totalCents = subtotalCents + shippingCents;
+    const totalCents = Math.max(0, subtotalCents - discountCents) + shippingCents;
 
     const subtotalUsd = (subtotalCents / 100).toFixed(2);
+    const discountUsd = (discountCents / 100).toFixed(2);
     const shippingFeeUsd = (shippingCents / 100).toFixed(2);
     const totalUsd = (totalCents / 100).toFixed(2);
 
     const { amountVnd: subtotalVnd } = convertUsdToVnpayAmounts(
         subtotalUsd,
+        config.exchangeRateUsdToVnd,
+    );
+    const { amountVnd: discountVnd } = convertUsdToVnpayAmounts(
+        discountUsd,
         config.exchangeRateUsdToVnd,
     );
     const { amountVnd: shippingFeeVnd } = convertUsdToVnpayAmounts(
@@ -142,10 +152,12 @@ export function calculateCheckoutPricing(
     return {
         isDomesticVietnam: domestic,
         subtotalUsd,
+        discountUsd,
         shippingFeeUsd,
         totalUsd,
         exchangeRateUsdToVnd: config.exchangeRateUsdToVnd,
         subtotalVnd,
+        discountVnd,
         shippingFeeVnd,
         totalVnd,
         vnpAmountMinor,

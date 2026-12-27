@@ -6,6 +6,7 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import { useQuery } from '@tanstack/react-query';
 import { PageHeaderBanner } from '../../components/shared/PageHeaderBanner';
 import { QUERY_KEYS } from '../../hooks/query-keys';
+import { buildLoginUrlWithReturn } from '../../lib/return-url';
 import { shoppingApi } from '../../services/shopping.service';
 import { useAuthSession } from '../auth/useAuth';
 import { useWishlist } from '../cart/useWishlist';
@@ -39,7 +40,7 @@ export function AccountCenterView() {
 
     useEffect(() => {
         if (!sessionLoading && !isAuthenticated) {
-            router.replace('/auth/login/form');
+            router.replace(buildLoginUrlWithReturn());
         }
     }, [sessionLoading, isAuthenticated, router]);
 

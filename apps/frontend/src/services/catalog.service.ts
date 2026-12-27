@@ -41,6 +41,8 @@ export const catalogApi = {
             categoryId?: string;
             keyword?: string;
             available?: boolean;
+            minPrice?: number;
+            maxPrice?: number;
             sort?: ProductSortOption;
         } = {},
         options?: ApiFetchOptions,
@@ -51,6 +53,12 @@ export const catalogApi = {
         if (params.categoryId) qs.set('categoryId', params.categoryId);
         if (params.keyword) qs.set('keyword', params.keyword);
         if (params.available !== undefined) qs.set('available', String(params.available));
+        if (params.minPrice !== undefined && Number.isFinite(params.minPrice)) {
+            qs.set('minPrice', String(params.minPrice));
+        }
+        if (params.maxPrice !== undefined && Number.isFinite(params.maxPrice)) {
+            qs.set('maxPrice', String(params.maxPrice));
+        }
         if (params.sort) qs.set('sort', params.sort);
         const query = qs.toString();
         return apiFetch<PaginatedData<ProductDto>>(`/products${query ? `?${query}` : ''}`, options);

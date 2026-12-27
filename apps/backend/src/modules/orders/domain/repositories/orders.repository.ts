@@ -38,6 +38,8 @@ export interface CreateOrderPersistenceInput {
     country: string;
     postalCode: string;
     shippingFeeUsd?: string;
+    couponCode?: string;
+    customerNote?: string;
     provider: PaymentProviderCode;
     exchangeRateUsdToVnd: number;
     reservationTtlMinutes: number;

@@ -4,6 +4,7 @@ import {
     CheckoutRequestPayload,
     CheckoutResultDto,
     ContinuePaymentResultDto,
+    CouponValidationResultDto,
     MockPaymentContextDto,
     OrderDto,
     PublicOrderTrackingDto,
@@ -50,9 +51,20 @@ export const shoppingApi = {
             method: 'DELETE',
         }),
 
-    getCheckoutQuote: (country: string) =>
-        apiFetch<CheckoutQuoteDto>(`/orders/quote?country=${encodeURIComponent(country)}`, {
+    getCheckoutQuote: (country: string, couponCode?: string) => {
+        const qs = new URLSearchParams({ country });
+        if (couponCode?.trim()) {
+            qs.set('couponCode', couponCode.trim());
+        }
+        return apiFetch<CheckoutQuoteDto>(`/orders/quote?${qs.toString()}`, {
             cache: 'no-store',
+        });
+    },
+
+    validateCoupon: (code: string, subtotalUsd?: string) =>
+        apiFetch<CouponValidationResultDto>('/coupons/validate', {
+            method: 'POST',
+            body: { code, ...(subtotalUsd ? { subtotalUsd } : {}) },
         }),
 
     checkout: (payload: CheckoutRequestPayload, idempotencyKey?: string) => {

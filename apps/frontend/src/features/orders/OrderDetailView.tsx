@@ -2,13 +2,14 @@
 
 import React, { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { OrderStatus, PaymentStatus } from '@webshop/contracts';
+import { OrderStatus, PaymentProviderCode, PaymentStatus } from '@webshop/contracts';
 import { formatUsdPrice, formatVndAmount } from '@webshop/shared-utils';
 import { PageHeaderBanner } from '../../components/shared/PageHeaderBanner';
 import { QUERY_KEYS } from '../../hooks/query-keys';
 import { ApiClientError } from '../../lib/api-client';
+import { buildLoginUrlWithReturn } from '../../lib/return-url';
 import { shoppingApi } from '../../services/shopping.service';
 import { useToastStore } from '../../stores/toast.store';
 import { useAuthSession } from '../auth/useAuth';
@@ -53,6 +54,8 @@ function formatPaymentStatusDisplay(status: PaymentStatus): string {
 
 export function OrderDetailView({ orderId }: { orderId: string }) {
     const router = useRouter();
+    const searchParams = useSearchParams();
+    const placedViaCod = searchParams?.get('placed') === 'cod';
     const queryClient = useQueryClient();
     const showToast = useToastStore((s) => s.showToast);
     const { data: session, isLoading: sessionLoading } = useAuthSession();
@@ -66,9 +69,9 @@ export function OrderDetailView({ orderId }: { orderId: string }) {
 
     useEffect(() => {
         if (!sessionLoading && !isAuthenticated) {
-            router.replace('/auth/login/form');
+            router.replace(buildLoginUrlWithReturn(`/order/detail/${orderId}`));
         }
-    }, [sessionLoading, isAuthenticated, router]);
+    }, [sessionLoading, isAuthenticated, router, orderId]);
 
     useEffect(() => {
         const dialog = cancelDialogRef.current;
@@ -141,17 +144,26 @@ export function OrderDetailView({ orderId }: { orderId: string }) {
         );
     }
 
+    const isCodOrder =
+        order.paymentMethod === PaymentProviderCode.COD ||
+        order.payments?.[0]?.provider === PaymentProviderCode.COD;
+
     const canPayNow =
-        Boolean(order.canContinuePayment) ||
-        (order.orderStatus === OrderStatus.PENDING &&
-            order.paymentStatus === PaymentStatus.PENDING &&
-            Boolean(
-                order.reservationExpiresAt &&
-                new Date(order.reservationExpiresAt).getTime() > Date.now(),
-            ));
+        !isCodOrder &&
+        (Boolean(order.canContinuePayment) ||
+            (order.orderStatus === OrderStatus.PENDING &&
+                order.paymentStatus === PaymentStatus.PENDING &&
+                Boolean(
+                    order.reservationExpiresAt &&
+                    new Date(order.reservationExpiresAt).getTime() > Date.now(),
+                )));
 
     const canSelfCancel =
-        order.orderStatus === OrderStatus.PENDING && order.paymentStatus === PaymentStatus.PENDING;
+        (order.orderStatus === OrderStatus.PENDING &&
+            order.paymentStatus === PaymentStatus.PENDING) ||
+        (isCodOrder &&
+            order.orderStatus === OrderStatus.CONFIRMED &&
+            order.paymentStatus === PaymentStatus.PENDING);
 
     const totalDisplay = order.totalAmountVnd
         ? `${formatVndAmount(order.totalAmountVnd)} (${formatUsdPrice(order.totalAmount)})`
@@ -268,6 +280,14 @@ export function OrderDetailView({ orderId }: { orderId: string }) {
             <PageHeaderBanner title="Order Information" breadcrumbCurrent="Your Order" />
 
             <div className="container my-3">
+                {placedViaCod && (
+                    <div className="alert alert-success mb-3" role="status">
+                        <strong>Đặt hàng COD thành công!</strong> Đơn hàng{' '}
+                        <strong>{order.orderCode}</strong> đã được xác nhận. Bạn sẽ thanh toán trực
+                        tiếp khi nhận hàng.
+                    </div>
+                )}
+
                 {/* Visual Order Progress Bar */}
                 {order.orderStatus === OrderStatus.CANCELLED ? (
                     <div className="alert alert-danger mb-3" role="status">
@@ -380,6 +400,40 @@ export function OrderDetailView({ orderId }: { orderId: string }) {
                                 <label className="form-label">Total Amount (incl. Shipping):</label>
                                 <input value={totalDisplay} className="form-control" readOnly />
                             </div>
+                            <div className="form-group col-sm-4 mb-2">
+                                <label className="form-label">Phương thức thanh toán:</label>
+                                <input
+                                    value={
+                                        isCodOrder
+                                            ? 'COD (Thanh toán khi nhận hàng)'
+                                            : (order.paymentMethod ??
+                                              primaryPayment?.provider ??
+                                              'VNPAY')
+                                    }
+                                    className="form-control"
+                                    readOnly
+                                />
+                            </div>
+                            {order.couponCode && (
+                                <div className="form-group col-sm-4 mb-2">
+                                    <label className="form-label">Mã giảm giá đã dùng:</label>
+                                    <input
+                                        value={`${order.couponCode} (−${formatUsdPrice(order.discountAmount ?? '0.00')})`}
+                                        className="form-control text-success fw-semibold"
+                                        readOnly
+                                    />
+                                </div>
+                            )}
+                            {order.customerNote && (
+                                <div className="form-group col-sm-12 mb-2">
+                                    <label className="form-label">Ghi chú giao hàng:</label>
+                                    <input
+                                        value={order.customerNote}
+                                        className="form-control"
+                                        readOnly
+                                    />
+                                </div>
+                            )}
                             <div className="form-group col-sm-8 mb-3">
                                 <label className="form-label">Shipping Address:</label>
                                 <input

@@ -3,6 +3,7 @@
 import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { RoleCode } from '@webshop/contracts';
+import { buildLoginUrlWithReturn } from '../../lib/return-url';
 import { useAuthSession } from '../auth/useAuth';
 import { useProductReviewActions, useProductReviewsQuery } from './useCatalog';
 
@@ -142,7 +143,10 @@ export function ProductReviewsSection({ productId }: { productId: number }) {
                 {!isAuthenticated ? (
                     <div className="alert alert-light border mt-2">
                         Vui lòng{' '}
-                        <Link href="/auth/login/form" className="fw-bold text-decoration-underline">
+                        <Link
+                            href={buildLoginUrlWithReturn(`/product/detail/${productId}`)}
+                            className="fw-bold text-decoration-underline"
+                        >
                             đăng nhập
                         </Link>{' '}
                         để gửi đánh giá cho sản phẩm này.

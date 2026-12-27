@@ -1,9 +1,11 @@
 'use client';
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { WishlistDto } from '@webshop/contracts';
 import { useRouter } from 'next/navigation';
 import { QUERY_KEYS } from '../../hooks/query-keys';
 import { ApiClientError } from '../../lib/api-client';
+import { buildLoginUrlWithReturn } from '../../lib/return-url';
 import { shoppingApi } from '../../services/shopping.service';
 import { useToastStore } from '../../stores/toast.store';
 import { useAuthSession } from '../auth/useAuth';
@@ -25,11 +27,34 @@ export function useWishlistActions() {
 
     const toggleMutation = useMutation({
         mutationFn: (productId: number) => shoppingApi.toggleWishlist(productId),
+        onMutate: async (productId) => {
+            await queryClient.cancelQueries({ queryKey: QUERY_KEYS.wishlist });
+            const previous = queryClient.getQueryData<WishlistDto>(QUERY_KEYS.wishlist);
+            if (previous) {
+                const exists = previous.productIds.includes(productId);
+                const nextIds = exists
+                    ? previous.productIds.filter((id) => id !== productId)
+                    : [...previous.productIds, productId];
+                const nextItems = exists
+                    ? previous.items.filter((it) => it.id !== productId)
+                    : previous.items;
+                queryClient.setQueryData<WishlistDto>(QUERY_KEYS.wishlist, {
+                    ...previous,
+                    productIds: nextIds,
+                    items: nextItems,
+                    count: nextIds.length,
+                });
+            }
+            return { previous };
+        },
         onSuccess: (res) => {
             showToast('success', res.message);
             void queryClient.invalidateQueries({ queryKey: QUERY_KEYS.wishlist });
         },
-        onError: (err: unknown) => {
+        onError: (err: unknown, _vars, context) => {
+            if (context?.previous) {
+                queryClient.setQueryData(QUERY_KEYS.wishlist, context.previous);
+            }
             const msg = err instanceof ApiClientError ? err.message : 'Có lỗi xảy ra';
             showToast('error', msg);
         },
@@ -37,11 +62,29 @@ export function useWishlistActions() {
 
     const removeMutation = useMutation({
         mutationFn: (productId: number) => shoppingApi.removeWishlist(productId),
+        onMutate: async (productId) => {
+            await queryClient.cancelQueries({ queryKey: QUERY_KEYS.wishlist });
+            const previous = queryClient.getQueryData<WishlistDto>(QUERY_KEYS.wishlist);
+            if (previous) {
+                const nextIds = previous.productIds.filter((id) => id !== productId);
+                const nextItems = previous.items.filter((it) => it.id !== productId);
+                queryClient.setQueryData<WishlistDto>(QUERY_KEYS.wishlist, {
+                    ...previous,
+                    productIds: nextIds,
+                    items: nextItems,
+                    count: nextIds.length,
+                });
+            }
+            return { previous };
+        },
         onSuccess: (res) => {
             showToast('success', res.message);
             void queryClient.invalidateQueries({ queryKey: QUERY_KEYS.wishlist });
         },
-        onError: (err: unknown) => {
+        onError: (err: unknown, _vars, context) => {
+            if (context?.previous) {
+                queryClient.setQueryData(QUERY_KEYS.wishlist, context.previous);
+            }
             const msg =
                 err instanceof ApiClientError ? err.message : 'Có lỗi xảy ra khi xóa sản phẩm';
             showToast('error', msg);
@@ -58,7 +101,7 @@ export function useWishlistActions() {
         toggleFavorite: (productId: number) => {
             if (!session?.authenticated) {
                 showToast('warning', 'Bạn cần đăng nhập để sử dụng tính năng này');
-                router.push('/auth/login/form');
+                router.push(buildLoginUrlWithReturn());
                 return;
             }
             toggleMutation.mutate(productId);

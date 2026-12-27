@@ -8,7 +8,9 @@ import { OrderDto, OrderStatus } from '@webshop/contracts';
 import { formatUsdPrice, formatVndAmount } from '@webshop/shared-utils';
 import { PageHeaderBanner } from '../../components/shared/PageHeaderBanner';
 import { ListLoadErrorState } from '../../components/shared/ListLoadErrorState';
+import { TableRowsSkeleton } from '../../components/shared/StorefrontSkeletons';
 import { QUERY_KEYS } from '../../hooks/query-keys';
+import { buildLoginUrlWithReturn } from '../../lib/return-url';
 import { shoppingApi } from '../../services/shopping.service';
 import { useAuthSession } from '../auth/useAuth';
 import { useCartActions } from '../cart/useCart';
@@ -36,7 +38,7 @@ export function OrderListView() {
 
     useEffect(() => {
         if (!sessionLoading && !isAuthenticated) {
-            router.replace('/auth/login/form');
+            router.replace(buildLoginUrlWithReturn('/order/list'));
         }
     }, [sessionLoading, isAuthenticated, router]);
 
@@ -172,8 +174,8 @@ export function OrderListView() {
                                         <tbody>
                                             {sessionLoading || isLoading ? (
                                                 <tr>
-                                                    <td colSpan={7} className="py-4 text-center">
-                                                        Đang tải lịch sử đơn hàng...
+                                                    <td colSpan={7} className="p-3">
+                                                        <TableRowsSkeleton rows={4} cols={6} />
                                                     </td>
                                                 </tr>
                                             ) : isError ? (

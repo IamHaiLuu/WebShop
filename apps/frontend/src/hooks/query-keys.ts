@@ -28,4 +28,5 @@ export const QUERY_KEYS = {
     adminDeletedCategories: ['admin', 'deleted-categories'] as const,
     adminSiteSettings: ['admin', 'site-settings'] as const,
     adminCustomerSupport: ['admin', 'customer-support'] as const,
+    adminCoupons: ['admin', 'coupons'] as const,
 };

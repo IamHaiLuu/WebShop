@@ -7,11 +7,19 @@ import { ProductSortOption } from '@webshop/contracts';
 import { PageHeaderBanner } from '../../components/shared/PageHeaderBanner';
 import { ProductCard } from '../../components/shared/ProductCard';
 import { ListLoadErrorState } from '../../components/shared/ListLoadErrorState';
+import { ProductGridSkeleton } from '../../components/shared/StorefrontSkeletons';
 import { HomeCatalogPagination } from './HomeCatalogPagination';
 import { useCategories, useSearchCatalogQuery } from './useCatalog';
 
 const DEFAULT_SEARCH_PAGE_SIZE = 12;
 const VALID_SORTS: ProductSortOption[] = ['id_asc', 'newest', 'price_asc', 'price_desc'];
+
+const QUICK_PRICE_RANGES: Array<{ label: string; min: string; max: string }> = [
+    { label: 'Dưới $20', min: '', max: '20' },
+    { label: '$20 – $50', min: '20', max: '50' },
+    { label: '$50 – $100', min: '50', max: '100' },
+    { label: 'Trên $100', min: '100', max: '' },
+];
 
 export function SearchCatalogView() {
     const router = useRouter();
@@ -23,6 +31,16 @@ export function SearchCatalogView() {
     const rawSort = searchParams?.get('sort') as ProductSortOption | null;
     const sort: ProductSortOption = rawSort && VALID_SORTS.includes(rawSort) ? rawSort : 'id_asc';
     const availableOnly = searchParams?.get('available') === 'true';
+    const rawMinPrice = searchParams?.get('minPrice')?.trim() || '';
+    const rawMaxPrice = searchParams?.get('maxPrice')?.trim() || '';
+    const parsedMinPrice =
+        rawMinPrice !== '' && Number.isFinite(Number(rawMinPrice))
+            ? Math.max(0, Number(rawMinPrice))
+            : undefined;
+    const parsedMaxPrice =
+        rawMaxPrice !== '' && Number.isFinite(Number(rawMaxPrice))
+            ? Math.max(0, Number(rawMaxPrice))
+            : undefined;
     const rawPage = searchParams?.get('page');
     const rawSize = searchParams?.get('size');
 
@@ -30,13 +48,17 @@ export function SearchCatalogView() {
     const [draftCid, setDraftCid] = useState(cid ?? '');
     const [draftSort, setDraftSort] = useState<ProductSortOption>(sort);
     const [draftAvailable, setDraftAvailable] = useState(availableOnly);
+    const [draftMinPrice, setDraftMinPrice] = useState(rawMinPrice);
+    const [draftMaxPrice, setDraftMaxPrice] = useState(rawMaxPrice);
 
     useEffect(() => {
         setDraftKeyword(keyword);
         setDraftCid(cid ?? '');
         setDraftSort(sort);
         setDraftAvailable(availableOnly);
-    }, [keyword, cid, sort, availableOnly]);
+        setDraftMinPrice(rawMinPrice);
+        setDraftMaxPrice(rawMaxPrice);
+    }, [keyword, cid, sort, availableOnly, rawMinPrice, rawMaxPrice]);
 
     const parsedPage0 = rawPage !== null ? Number(rawPage) : 0;
     const safePage0 =
@@ -53,6 +75,8 @@ export function SearchCatalogView() {
         cid,
         sort,
         availableOnly,
+        minPrice: parsedMinPrice,
+        maxPrice: parsedMaxPrice,
         safePage0,
         safeSize,
     });
@@ -60,6 +84,14 @@ export function SearchCatalogView() {
     const items = data?.items ?? [];
     const totalItems = data?.totalItems ?? 0;
     const totalPages = Math.max(1, data?.totalPages ?? 1);
+    const hasAnyFilter = Boolean(
+        keyword ||
+        cid ||
+        sort !== 'id_asc' ||
+        availableOnly ||
+        parsedMinPrice !== undefined ||
+        parsedMaxPrice !== undefined,
+    );
 
     const buildSearchPageHref = (targetPage0: number) => {
         const qs = new URLSearchParams();
@@ -67,20 +99,30 @@ export function SearchCatalogView() {
         if (cid) qs.set('cid', cid);
         if (sort !== 'id_asc') qs.set('sort', sort);
         if (availableOnly) qs.set('available', 'true');
+        if (parsedMinPrice !== undefined) qs.set('minPrice', String(parsedMinPrice));
+        if (parsedMaxPrice !== undefined) qs.set('maxPrice', String(parsedMaxPrice));
         qs.set('page', String(targetPage0));
         if (rawSize !== null) qs.set('size', String(safeSize));
         return `/search?${qs.toString()}`;
     };
 
-    const handleApplyFilter = (e: React.FormEvent) => {
-        e.preventDefault();
+    const pushSearchWithFilters = (overrides?: { min?: string; max?: string }) => {
+        const minVal = overrides ? overrides.min : draftMinPrice;
+        const maxVal = overrides ? overrides.max : draftMaxPrice;
         const qs = new URLSearchParams();
         if (draftKeyword.trim()) qs.set('keyword', draftKeyword.trim());
         if (draftCid) qs.set('cid', draftCid);
         if (draftSort !== 'id_asc') qs.set('sort', draftSort);
         if (draftAvailable) qs.set('available', 'true');
+        if (minVal && minVal.trim() !== '') qs.set('minPrice', minVal.trim());
+        if (maxVal && maxVal.trim() !== '') qs.set('maxPrice', maxVal.trim());
         if (rawSize !== null) qs.set('size', String(safeSize));
         router.push(`/search${qs.toString() ? `?${qs.toString()}` : ''}`);
+    };
+
+    const handleApplyFilter = (e: React.FormEvent) => {
+        e.preventDefault();
+        pushSearchWithFilters();
     };
 
     return (
@@ -171,6 +213,74 @@ export function SearchCatalogView() {
                                                 Áp dụng lọc
                                             </button>
                                         </div>
+                                        <div className="col-6 col-md-2">
+                                            <label
+                                                htmlFor="search-filter-min-price"
+                                                className="form-label small fw-bold mb-1"
+                                            >
+                                                Giá từ ($)
+                                            </label>
+                                            <input
+                                                id="search-filter-min-price"
+                                                name="minPrice"
+                                                type="number"
+                                                min={0}
+                                                step="1"
+                                                className="form-control form-control-sm"
+                                                placeholder="0"
+                                                value={draftMinPrice}
+                                                onChange={(e) => setDraftMinPrice(e.target.value)}
+                                            />
+                                        </div>
+                                        <div className="col-6 col-md-2">
+                                            <label
+                                                htmlFor="search-filter-max-price"
+                                                className="form-label small fw-bold mb-1"
+                                            >
+                                                Đến ($)
+                                            </label>
+                                            <input
+                                                id="search-filter-max-price"
+                                                name="maxPrice"
+                                                type="number"
+                                                min={0}
+                                                step="1"
+                                                className="form-control form-control-sm"
+                                                placeholder="1000"
+                                                value={draftMaxPrice}
+                                                onChange={(e) => setDraftMaxPrice(e.target.value)}
+                                            />
+                                        </div>
+                                        <div className="col-md-8 d-flex flex-wrap align-items-center gap-1 pt-md-4">
+                                            <span className="small text-muted me-1">Mức giá:</span>
+                                            {QUICK_PRICE_RANGES.map((range) => {
+                                                const active =
+                                                    rawMinPrice === range.min &&
+                                                    rawMaxPrice === range.max;
+                                                return (
+                                                    <button
+                                                        key={range.label}
+                                                        type="button"
+                                                        className={`btn btn-sm py-0 px-2 rounded-0 ${
+                                                            active
+                                                                ? 'btn-dark'
+                                                                : 'btn-outline-secondary'
+                                                        }`}
+                                                        style={{ fontSize: '12px' }}
+                                                        onClick={() => {
+                                                            setDraftMinPrice(range.min);
+                                                            setDraftMaxPrice(range.max);
+                                                            pushSearchWithFilters({
+                                                                min: range.min,
+                                                                max: range.max,
+                                                            });
+                                                        }}
+                                                    >
+                                                        {range.label}
+                                                    </button>
+                                                );
+                                            })}
+                                        </div>
                                         <div className="col-12 mt-2 d-flex flex-wrap justify-content-between align-items-center gap-2">
                                             <div className="form-check mb-0">
                                                 <input
@@ -190,10 +300,7 @@ export function SearchCatalogView() {
                                                     Chỉ hiển thị sản phẩm đang bán
                                                 </label>
                                             </div>
-                                            {(keyword ||
-                                                cid ||
-                                                sort !== 'id_asc' ||
-                                                availableOnly) && (
+                                            {hasAnyFilter && (
                                                 <Link
                                                     href="/search"
                                                     className="small text-decoration-underline text-muted"
@@ -206,7 +313,7 @@ export function SearchCatalogView() {
                                 </form>
                             </search>
 
-                            {(keyword || cid || sort !== 'id_asc' || availableOnly) && !isError && (
+                            {hasAnyFilter && !isError && (
                                 <div className="search-summary mb-4 text-center">
                                     <div
                                         className="search-info p-4"
@@ -244,7 +351,7 @@ export function SearchCatalogView() {
                             )}
 
                             {isLoading ? (
-                                <div className="text-center py-5">Đang tìm kiếm sản phẩm...</div>
+                                <ProductGridSkeleton count={8} />
                             ) : isError ? (
                                 <ListLoadErrorState
                                     title="Không thể tải kết quả tìm kiếm"

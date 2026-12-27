@@ -70,11 +70,12 @@ export const ALLOWED_ORDER_STATUS_TRANSITIONS: Record<OrderStatus, OrderStatus[]
 export function getAllowedNextOrderStatuses(
     orderStatus: OrderStatus,
     paymentStatus: PaymentStatus,
+    paymentMethod?: PaymentProviderCode,
 ): OrderStatus[] {
     if (orderStatus === OrderStatus.COMPLETED || orderStatus === OrderStatus.CANCELLED) {
         return [];
     }
-    if (paymentStatus !== PaymentStatus.PAID) {
+    if (paymentStatus !== PaymentStatus.PAID && paymentMethod !== PaymentProviderCode.COD) {
         return [OrderStatus.CANCELLED];
     }
     return ALLOWED_ORDER_STATUS_TRANSITIONS[orderStatus] ?? [];
@@ -214,6 +215,8 @@ export interface ProductDto {
         note: string;
         description: string;
     };
+    averageRating?: number;
+    reviewCount?: number;
     createDate: string;
     deletedAt?: string | null;
     createdAt: string;
@@ -311,13 +314,17 @@ export interface OrderDto {
     paymentStatus: PaymentStatus;
     currency: string;
     subtotalAmount?: string;
+    couponCode?: string | null;
+    discountAmount?: string;
     shippingFeeUsd?: string;
     totalAmount: string;
     totalAmountNumber: number;
     exchangeRateUsdToVnd?: number;
     totalAmountVnd?: string | null;
+    paymentMethod?: PaymentProviderCode;
     vnpayTransactionId: string | null;
     trackingCode?: string | null;
+    customerNote?: string | null;
     internalNote?: string | null;
     reservationExpiresAt?: string | null;
     cancelReason?: OrderCancelReason | null;
@@ -346,10 +353,14 @@ export interface CheckoutQuoteDto {
     isDomesticVietnam: boolean;
     currency: string;
     subtotalUsd: string;
+    discountUsd?: string;
+    couponCode?: string | null;
+    couponMessage?: string | null;
     shippingFeeUsd: string;
     totalUsd: string;
     exchangeRateUsdToVnd: number;
     subtotalVnd: number;
+    discountVnd?: number;
     shippingFeeVnd: number;
     totalVnd: number;
     vnpAmountMinor: number;
@@ -362,6 +373,8 @@ export interface CheckoutRequestPayload {
     country?: string;
     postalCode?: string;
     provider?: PaymentProviderCode;
+    couponCode?: string;
+    customerNote?: string;
     confirmPriceChange?: boolean;
     expectedTotalUsd?: string;
     idempotencyKey?: string;
@@ -731,6 +744,8 @@ export const checkoutSchema = z.object({
     country: z.string().trim().max(80).optional().default('Vietnam'),
     postalCode: z.string().trim().max(30).optional().default(''),
     provider: z.nativeEnum(PaymentProviderCode).optional(),
+    couponCode: z.string().trim().max(40).optional(),
+    customerNote: z.string().trim().max(500).optional(),
     confirmPriceChange: z.boolean().optional().default(false),
     expectedTotalUsd: z
         .string()
@@ -879,4 +894,77 @@ export const productReviewSchema = z.object({
 export const orderTrackSchema = z.object({
     orderCode: z.string().trim().min(4, 'Vui lòng nhập mã đơn hàng (VD: WS-...)').max(40),
     email: z.string().trim().email('Vui lòng nhập email đặt hàng hợp lệ').max(150),
+});
+
+// ============================================================================
+// Coupons / Vouchers Contracts
+// ============================================================================
+
+export enum CouponDiscountType {
+    PERCENT = 'PERCENT',
+    FIXED_USD = 'FIXED_USD',
+}
+
+export interface CouponDto {
+    id: string;
+    code: string;
+    description: string;
+    discountType: CouponDiscountType;
+    discountValue: string;
+    discountValueNumber: number;
+    minOrderUsd: string;
+    minOrderUsdNumber: number;
+    maxDiscountUsd: string | null;
+    maxDiscountUsdNumber: number | null;
+    usageLimit: number | null;
+    usedCount: number;
+    isActive: boolean;
+    startsAt: string | null;
+    expiresAt: string | null;
+    createdAt: string;
+    updatedAt: string;
+}
+
+export interface CouponValidationResultDto {
+    valid: boolean;
+    code: string;
+    discountUsd: string;
+    message: string;
+    coupon?: Pick<
+        CouponDto,
+        'code' | 'description' | 'discountType' | 'discountValue' | 'minOrderUsd' | 'maxDiscountUsd'
+    >;
+}
+
+export interface CreateCouponPayload {
+    code: string;
+    description?: string;
+    discountType: CouponDiscountType;
+    discountValue: number;
+    minOrderUsd?: number;
+    maxDiscountUsd?: number | null;
+    usageLimit?: number | null;
+    isActive?: boolean;
+    startsAt?: string | null;
+    expiresAt?: string | null;
+}
+
+export type UpdateCouponPayload = Partial<CreateCouponPayload>;
+
+export const couponFormSchema = z.object({
+    code: z
+        .string()
+        .trim()
+        .min(3, 'Mã giảm giá tối thiểu 3 ký tự')
+        .max(40, 'Mã giảm giá tối đa 40 ký tự')
+        .regex(/^[A-Za-z0-9_-]+$/, 'Mã chỉ chứa chữ cái, số, dấu - hoặc _'),
+    description: z.string().trim().max(255).default(''),
+    discountType: z.nativeEnum(CouponDiscountType),
+    discountValue: z.coerce.number().positive('Giá trị giảm phải lớn hơn 0').max(100000),
+    minOrderUsd: z.coerce.number().min(0, 'Đơn tối thiểu không được âm').default(0),
+    maxDiscountUsd: z.union([z.coerce.number().positive(), z.literal(''), z.null()]).optional(),
+    usageLimit: z.union([z.coerce.number().int().positive(), z.literal(''), z.null()]).optional(),
+    isActive: z.boolean().default(true),
+    startsAt: z.string().nullable().optional(),
+    expiresAt: z.string().nullable().optional(),
 });

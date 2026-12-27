@@ -22,7 +22,10 @@ import { AuditLogsService } from '../../../audit-logs/audit-logs.module';
 import { AppSettingsService } from '../../../app-settings/app-settings.module';
 import { resolveUserAvatarUrl } from '../../../users/infrastructure/mappers/user.mapper';
 import { CreateProductDto, UpdateProductDto, UpsertProductReviewDto } from '../dto/products.dto';
-import { toProductDto } from '../../infrastructure/mappers/product.mapper';
+import {
+    type ProductReviewAggregate,
+    toProductDto,
+} from '../../infrastructure/mappers/product.mapper';
 
 const PRODUCT_LIST_CACHE_TTL = 600; // 10 min
 const PRODUCT_DETAIL_CACHE_TTL = 900; // 15 min
@@ -51,12 +54,35 @@ export class ProductsService {
         await Promise.all(ops);
     }
 
+    private async fetchReviewStatsMap(
+        productIds: number[],
+    ): Promise<Map<number, ProductReviewAggregate>> {
+        const map = new Map<number, ProductReviewAggregate>();
+        if (productIds.length === 0 || !this.prisma.productReview?.groupBy) {
+            return map;
+        }
+        const grouped = await this.prisma.productReview.groupBy({
+            by: ['productId'],
+            where: { productId: { in: productIds } },
+            _avg: { rating: true },
+            _count: { _all: true },
+        });
+        for (const row of grouped) {
+            const count = row._count._all;
+            const avg = row._avg.rating ? Number(row._avg.rating.toFixed(1)) : 0;
+            map.set(row.productId, { averageRating: avg, reviewCount: count });
+        }
+        return map;
+    }
+
     async findAll(params: {
         page?: number;
         limit?: number;
         categoryId?: string;
         keyword?: string;
         available?: boolean;
+        minPrice?: number;
+        maxPrice?: number;
         sort?: 'newest' | 'price_asc' | 'price_desc' | 'id_asc';
     }): Promise<PaginatedData<ProductDto>> {
         const page = Math.max(1, params.page ?? 1);
@@ -66,18 +92,39 @@ export class ProductsService {
         const rawKeyword = params.keyword?.trim() || undefined;
         const normalizedKeyword = rawKeyword ? removeVietnameseAccents(rawKeyword) : undefined;
         const sort = params.sort ?? 'id_asc';
+        const minPrice =
+            params.minPrice !== undefined && Number.isFinite(params.minPrice)
+                ? Math.max(0, params.minPrice)
+                : undefined;
+        const maxPrice =
+            params.maxPrice !== undefined && Number.isFinite(params.maxPrice)
+                ? Math.max(0, params.maxPrice)
+                : undefined;
 
         const cachePrefix = rawKeyword ? 'cache:products:search:' : 'cache:products:list:';
-        const cacheKey = `${cachePrefix}p=${page}:l=${limit}:c=${categoryId ?? ''}:k=${normalizedKeyword ?? ''}:a=${params.available ?? ''}:s=${sort}`;
+        const cacheKey = `${cachePrefix}p=${page}:l=${limit}:c=${categoryId ?? ''}:k=${normalizedKeyword ?? ''}:a=${params.available ?? ''}:min=${minPrice ?? ''}:max=${maxPrice ?? ''}:s=${sort}`;
         const cached = await this.redis.getJson<PaginatedData<ProductDto>>(cacheKey);
         if (cached) {
             return cached;
         }
 
+        const priceFilter: Prisma.DecimalFilter | undefined =
+            minPrice !== undefined || maxPrice !== undefined
+                ? {
+                      ...(minPrice !== undefined
+                          ? { gte: new Prisma.Decimal(minPrice.toFixed(2)) }
+                          : {}),
+                      ...(maxPrice !== undefined
+                          ? { lte: new Prisma.Decimal(maxPrice.toFixed(2)) }
+                          : {}),
+                  }
+                : undefined;
+
         const where: Prisma.ProductWhereInput = {
             deletedAt: null,
             ...(categoryId ? { categoryId } : {}),
             ...(params.available !== undefined ? { available: params.available } : {}),
+            ...(priceFilter ? { price: priceFilter } : {}),
             ...(normalizedKeyword
                 ? {
                       OR: [
@@ -113,8 +160,10 @@ export class ProductsService {
             }),
         ]);
 
+        const reviewStats = await this.fetchReviewStatsMap(rows.map((r) => r.id));
+
         const result: PaginatedData<ProductDto> = {
-            items: rows.map(toProductDto),
+            items: rows.map((row) => toProductDto(row, reviewStats.get(row.id))),
             page,
             limit,
             totalItems,
@@ -156,9 +205,14 @@ export class ProductsService {
             include: { category: true },
         });
 
+        const reviewStats = await this.fetchReviewStatsMap([
+            product.id,
+            ...relatedRows.map((r) => r.id),
+        ]);
+
         const dto: ProductDetailDto = {
-            ...toProductDto(product),
-            relatedProducts: relatedRows.map(toProductDto),
+            ...toProductDto(product, reviewStats.get(product.id)),
+            relatedProducts: relatedRows.map((r) => toProductDto(r, reviewStats.get(r.id))),
         };
 
         await this.redis.setJson(cacheKey, dto, PRODUCT_DETAIL_CACHE_TTL);
@@ -461,7 +515,7 @@ export class ProductsService {
         ]);
 
         return {
-            items: rows.map(toProductDto),
+            items: rows.map((row) => toProductDto(row)),
             page,
             limit,
             totalItems,
@@ -631,6 +685,7 @@ export class ProductsService {
             },
         });
 
+        await this.invalidateProductCaches(productId);
         await this.auditLogs.record({
             actorUserId: actor.userId,
             action: 'PRODUCT_REVIEW_SUBMITTED',
@@ -675,6 +730,7 @@ export class ProductsService {
         }
 
         await this.prisma.productReview.delete({ where: { id: reviewId } });
+        await this.invalidateProductCaches(productId);
         await this.auditLogs.record({
             actorUserId: actor.userId,
             action: 'PRODUCT_REVIEW_DELETED',

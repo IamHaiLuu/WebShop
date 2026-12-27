@@ -42,7 +42,7 @@ export function StorefrontHeader({
 
     const isAuthenticated = Boolean(session?.authenticated && session.user);
     const { data: cart } = useCart(isAuthenticated);
-    const { removeFromCart } = useCartActions();
+    const { removeFromCart, updateQuantity } = useCartActions();
 
     const [stickyClass, setStickyClass] = useState('');
     const [showScrollTop, setShowScrollTop] = useState(false);
@@ -57,7 +57,6 @@ export function StorefrontHeader({
     }, [searchParams]);
 
     useEffect(() => {
-        let lastScrollY = window.scrollY;
         const onScroll = () => {
             const currentY = window.scrollY;
             if (currentY > 280) {
@@ -65,8 +64,7 @@ export function StorefrontHeader({
             } else {
                 setStickyClass('');
             }
-            setShowScrollTop(currentY > 180 && currentY < lastScrollY);
-            lastScrollY = currentY;
+            setShowScrollTop(currentY > 300);
         };
         window.addEventListener('scroll', onScroll, { passive: true });
         return () => window.removeEventListener('scroll', onScroll);
@@ -229,6 +227,10 @@ export function StorefrontHeader({
                                         cartCount={cartCount}
                                         cartAmount={cartAmount}
                                         cartItems={cartItems}
+                                        domesticShippingFeeUsd={
+                                            siteSettings?.domesticShippingFeeUsd ?? '0.00'
+                                        }
+                                        onUpdateQuantity={updateQuantity}
                                         onRemoveItem={removeFromCart}
                                     />
 
@@ -261,9 +263,12 @@ export function StorefrontHeader({
                 id="scroll-to-top"
                 type="button"
                 className={`scroll-to-top border-0 ${showScrollTop ? 'show' : ''}`}
-                aria-label="Scroll to top"
+                aria-label="Lên đầu trang"
                 tabIndex={showScrollTop ? 0 : -1}
-                onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}
+                onClick={() => {
+                    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+                    window.scrollTo({ top: 0, behavior: reduced ? 'auto' : 'smooth' });
+                }}
             >
                 <span className="fa fa-angle-double-up" aria-hidden="true"></span>
             </button>

@@ -3,8 +3,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { UserAddressDto } from '@webshop/contracts';
+import { PaymentProviderCode, UserAddressDto } from '@webshop/contracts';
 import { QUERY_KEYS } from '../../hooks/query-keys';
+import { buildLoginUrlWithReturn } from '../../lib/return-url';
 import { accountApi } from '../../services/account.service';
 import { shoppingApi } from '../../services/shopping.service';
 import { useToastStore } from '../../stores/toast.store';
@@ -17,6 +18,8 @@ import {
     validateCheckoutInput,
 } from './checkout-domain';
 
+export type CheckoutPaymentChoice = 'ONLINE' | 'COD';
+
 export function useCheckoutController() {
     const router = useRouter();
     const queryClient = useQueryClient();
@@ -28,6 +31,16 @@ export function useCheckoutController() {
     const [address, setAddress] = useState('');
     const [country, setCountry] = useState('Vietnam');
     const [postalCode, setPostalCode] = useState('');
+    const [customerNote, setCustomerNote] = useState('');
+    const [paymentChoice, setPaymentChoice] = useState<CheckoutPaymentChoice>('ONLINE');
+    const [couponInput, setCouponInput] = useState('');
+    const [appliedCouponCode, setAppliedCouponCode] = useState('');
+    const [couponFeedback, setCouponFeedback] = useState<{
+        valid: boolean;
+        text: string;
+    } | null>(null);
+    const [validatingCoupon, setValidatingCoupon] = useState(false);
+
     const [selectedAddressId, setSelectedAddressId] = useState<string>('');
     const [saveToAddressBook, setSaveToAddressBook] = useState(false);
     const [isSubmitting, setIsSubmitting] = useState(false);
@@ -58,7 +71,7 @@ export function useCheckoutController() {
         setSaveToAddressBook(false);
     };
 
-    // Authoritative checkout quote directly from backend (shipping fee, FX rate, line & total VND)
+    // Authoritative checkout quote directly from backend (shipping fee, coupon discount, FX rate, VND totals)
     const {
         data: quote,
         isLoading: quoteLoading,
@@ -67,11 +80,42 @@ export function useCheckoutController() {
         error: quoteErrorDetail,
         refetch: refetchQuote,
     } = useQuery({
-        queryKey: [...QUERY_KEYS.checkoutQuote, country],
-        queryFn: () => shoppingApi.getCheckoutQuote(country),
+        queryKey: [...QUERY_KEYS.checkoutQuote, country, appliedCouponCode],
+        queryFn: () => shoppingApi.getCheckoutQuote(country, appliedCouponCode || undefined),
         enabled: isAuthenticated,
         placeholderData: (prev) => prev,
     });
+
+    const applyCoupon = async () => {
+        const trimmed = couponInput.trim().toUpperCase();
+        if (!trimmed) {
+            setCouponFeedback({ valid: false, text: 'Vui lòng nhập mã giảm giá.' });
+            return;
+        }
+        setValidatingCoupon(true);
+        try {
+            const res = await shoppingApi.validateCoupon(trimmed, quote?.subtotalUsd);
+            if (res.valid) {
+                setAppliedCouponCode(res.code);
+                setCouponInput(res.code);
+                setCouponFeedback({ valid: true, text: res.message });
+                showToast('success', res.message);
+            } else {
+                setAppliedCouponCode('');
+                setCouponFeedback({ valid: false, text: res.message });
+            }
+        } catch {
+            setCouponFeedback({ valid: false, text: 'Không thể kiểm tra mã giảm giá lúc này.' });
+        } finally {
+            setValidatingCoupon(false);
+        }
+    };
+
+    const removeCoupon = () => {
+        setAppliedCouponCode('');
+        setCouponInput('');
+        setCouponFeedback(null);
+    };
 
     // Synchronous lock prevents duplicate orders on rapid double-clicks within the same render tick
     const inFlightRef = useRef(false);
@@ -80,7 +124,7 @@ export function useCheckoutController() {
 
     useEffect(() => {
         if (!sessionLoading && !isAuthenticated) {
-            router.replace('/auth/login/form');
+            router.replace(buildLoginUrlWithReturn('/cart/checkout'));
         }
     }, [sessionLoading, isAuthenticated, router]);
 
@@ -92,10 +136,22 @@ export function useCheckoutController() {
                 address,
                 country,
                 postalCode,
+                couponCode: appliedCouponCode,
+                customerNote,
+                paymentMethod: paymentChoice,
                 totalUsd: quote?.totalUsd ?? '0.00',
                 items: items.map((i) => ({ productId: i.productId, quantity: i.quantity })),
             }),
-        [address, country, postalCode, quote?.totalUsd, items],
+        [
+            address,
+            country,
+            postalCode,
+            appliedCouponCode,
+            customerNote,
+            paymentChoice,
+            quote?.totalUsd,
+            items,
+        ],
     );
 
     useEffect(() => {
@@ -152,6 +208,9 @@ export function useCheckoutController() {
                     address: address.trim(),
                     country,
                     postalCode: postalCode.trim(),
+                    provider: paymentChoice === 'COD' ? PaymentProviderCode.COD : undefined,
+                    couponCode: appliedCouponCode || undefined,
+                    customerNote: customerNote.trim() || undefined,
                     confirmPriceChange,
                     expectedTotalUsd: quote.totalUsd,
                     idempotencyKey: attemptKey,
@@ -165,6 +224,10 @@ export function useCheckoutController() {
                 queryClient.invalidateQueries({ queryKey: QUERY_KEYS.checkoutQuote }),
                 queryClient.invalidateQueries({ queryKey: QUERY_KEYS.myOrders }),
             ]);
+
+            if (paymentChoice === 'COD') {
+                showToast('success', `Đặt hàng COD thành công (${result.order.orderCode})!`);
+            }
 
             if (result.paymentUrl.startsWith('http')) {
                 window.location.href = result.paymentUrl;
@@ -217,6 +280,17 @@ export function useCheckoutController() {
         address,
         country,
         postalCode,
+        customerNote,
+        setCustomerNote,
+        paymentChoice,
+        setPaymentChoice,
+        couponInput,
+        setCouponInput,
+        appliedCouponCode,
+        couponFeedback,
+        validatingCoupon,
+        applyCoupon,
+        removeCoupon,
         setAddress: (val: string) => {
             setSelectedAddressId('');
             setAddress(val);

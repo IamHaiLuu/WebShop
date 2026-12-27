@@ -108,11 +108,11 @@ th{background:#f5f5f5;text-align:left}
     <strong>Người nhận:</strong> ${escapeHtml(selectedOrder.customerFullname)} (${escapeHtml(selectedOrder.username)})<br>
     <strong>Email:</strong> ${escapeHtml(selectedOrder.customerEmail)}<br>
     <strong>Địa chỉ:</strong> ${escapeHtml(selectedOrder.address)}<br>
-    <strong>Quốc gia / Mã bưu chính:</strong> ${escapeHtml(selectedOrder.country || 'Vietnam')} ${escapeHtml(selectedOrder.postalCode || '')}
+    <strong>Quốc gia / Mã bưu chính:</strong> ${escapeHtml(selectedOrder.country || 'Vietnam')} ${escapeHtml(selectedOrder.postalCode || '')}${selectedOrder.customerNote ? `<br><strong>Ghi chú khách:</strong> ${escapeHtml(selectedOrder.customerNote)}` : ''}
   </div>
   <div class="box">
     <strong>Trạng thái đơn:</strong> ${escapeHtml(selectedOrder.orderStatus)}<br>
-    <strong>Thanh toán:</strong> ${escapeHtml(selectedOrder.paymentStatus)}<br>
+    <strong>Thanh toán:</strong> ${escapeHtml(selectedOrder.paymentStatus)} (${escapeHtml(selectedOrder.paymentMethod || selectedOrder.payments?.[0]?.provider || 'VNPAY')})<br>
     <strong>Mã GD cổng TT:</strong> ${escapeHtml(selectedOrder.vnpayTransactionId || '-')}<br>
     <strong>Ghi chú vận hành:</strong> ${escapeHtml(selectedOrder.internalNote || '-')}
   </div>
@@ -123,6 +123,7 @@ th{background:#f5f5f5;text-align:left}
 </table>
 <div class="tot">
   <div>Tạm tính: <strong>${escapeHtml(formatUsdPrice(selectedOrder.subtotalAmount ?? selectedOrder.totalAmount))}</strong></div>
+  ${selectedOrder.couponCode ? `<div>Giảm giá (${escapeHtml(selectedOrder.couponCode)}): <strong>−${escapeHtml(formatUsdPrice(selectedOrder.discountAmount ?? '0.00'))}</strong></div>` : ''}
   <div>Phí vận chuyển: <strong>${escapeHtml(formatUsdPrice(selectedOrder.shippingFeeUsd ?? '0.00'))}</strong></div>
   <div style="font-size:16px;margin-top:6px">Tổng thanh toán: <strong>${escapeHtml(formatUsdPrice(selectedOrder.totalAmount))}${selectedOrder.totalAmountVnd ? ` (${escapeHtml(formatVndAmount(selectedOrder.totalAmountVnd))})` : ''}</strong></div>
 </div>
@@ -215,13 +216,19 @@ th{background:#f5f5f5;text-align:left}
                                         <p className="mb-1">
                                             <strong>Địa chỉ:</strong> {selectedOrder.address}
                                         </p>
-                                        <p className="mb-0">
+                                        <p className="mb-1">
                                             <strong>Quốc gia / Mã bưu chính:</strong>{' '}
                                             {selectedOrder.country || 'Vietnam'}{' '}
                                             {selectedOrder.postalCode
                                                 ? `(${selectedOrder.postalCode})`
                                                 : ''}
                                         </p>
+                                        {selectedOrder.customerNote && (
+                                            <p className="mb-0 text-primary">
+                                                <strong>Ghi chú của khách:</strong>{' '}
+                                                {selectedOrder.customerNote}
+                                            </p>
+                                        )}
                                     </div>
                                 </div>
                             </div>
@@ -232,6 +239,23 @@ th{background:#f5f5f5;text-align:left}
                                         <h6 className="card-title text-uppercase text-muted font-12">
                                             Thanh toán & chuyển trạng thái hợp lệ
                                         </h6>
+                                        <p className="mb-1">
+                                            <strong>Phương thức:</strong>{' '}
+                                            <span className="badge badge-dark">
+                                                {selectedOrder.paymentMethod ??
+                                                    selectedOrder.payments?.[0]?.provider ??
+                                                    'VNPAY'}
+                                            </span>
+                                            {selectedOrder.couponCode ? (
+                                                <span className="badge badge-success ml-2">
+                                                    Voucher: {selectedOrder.couponCode} (−
+                                                    {formatUsdPrice(
+                                                        selectedOrder.discountAmount ?? '0.00',
+                                                    )}
+                                                    )
+                                                </span>
+                                            ) : null}
+                                        </p>
                                         <p className="mb-1">
                                             <strong>Tổng thanh toán:</strong>{' '}
                                             <span className="text-danger font-weight-bold">

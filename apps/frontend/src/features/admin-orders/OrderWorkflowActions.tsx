@@ -22,7 +22,11 @@ export function OrderWorkflowActions({
     onRequestStatusTransition: (order: OrderDto, targetStatus: OrderStatus) => void;
     onOpenRefundDialog: (order: OrderDto) => void;
 }) {
-    const allowed = getAllowedNextOrderStatuses(order.orderStatus, order.paymentStatus);
+    const allowed = getAllowedNextOrderStatuses(
+        order.orderStatus,
+        order.paymentStatus,
+        order.paymentMethod ?? order.payments?.[0]?.provider,
+    );
     const isRefundPending = order.paymentStatus === PaymentStatus.REFUND_PENDING;
 
     if (allowed.length === 0 && !isRefundPending) {

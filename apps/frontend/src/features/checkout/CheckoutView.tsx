@@ -24,6 +24,17 @@ export function CheckoutView() {
         address,
         country,
         postalCode,
+        customerNote,
+        setCustomerNote,
+        paymentChoice,
+        setPaymentChoice,
+        couponInput,
+        setCouponInput,
+        appliedCouponCode,
+        couponFeedback,
+        validatingCoupon,
+        applyCoupon,
+        removeCoupon,
         setAddress,
         setCountry,
         setPostalCode,
@@ -45,6 +56,8 @@ export function CheckoutView() {
     const totalVnd = quote?.totalVnd ?? 0;
     const subtotalUsd = quote?.subtotalUsd ?? '0.00';
     const subtotalVnd = quote?.subtotalVnd ?? 0;
+    const discountUsd = quote?.discountUsd ?? '0.00';
+    const discountVnd = quote?.discountVnd ?? 0;
     const shippingFeeVnd = quote?.shippingFeeVnd ?? 0;
     const totalUsd = quote?.totalUsd ?? '0.00';
     const exchangeRate = quote?.exchangeRateUsdToVnd ?? 0;
@@ -262,6 +275,78 @@ export function CheckoutView() {
                                             </div>
                                         </div>
 
+                                        <div className="col-12 mb-3">
+                                            <label
+                                                htmlFor="checkout-note"
+                                                className="form-label small fw-bold mb-1"
+                                            >
+                                                Ghi chú giao hàng (tùy chọn)
+                                            </label>
+                                            <textarea
+                                                id="checkout-note"
+                                                name="customerNote"
+                                                className="form-control"
+                                                rows={2}
+                                                maxLength={500}
+                                                placeholder="VD: Giao giờ hành chính, gọi trước 15 phút..."
+                                                value={customerNote}
+                                                onChange={(e) => setCustomerNote(e.target.value)}
+                                            />
+                                        </div>
+
+                                        <div className="col-12 mb-3">
+                                            <fieldset className="border rounded p-3 bg-light">
+                                                <legend className="float-none w-auto px-2 fs-6 fw-bold mb-1">
+                                                    Phương thức thanh toán
+                                                </legend>
+                                                <div className="form-check mb-2">
+                                                    <input
+                                                        id="pay-method-online"
+                                                        type="radio"
+                                                        name="paymentChoice"
+                                                        className="form-check-input"
+                                                        checked={paymentChoice === 'ONLINE'}
+                                                        onChange={() => setPaymentChoice('ONLINE')}
+                                                    />
+                                                    <label
+                                                        htmlFor="pay-method-online"
+                                                        className="form-check-label"
+                                                    >
+                                                        <strong>
+                                                            Thanh toán trực tuyến (VNPay / Cổng
+                                                            thanh toán)
+                                                        </strong>
+                                                        <div className="small text-muted">
+                                                            Thanh toán nhanh qua thẻ ATM, QR VNPay
+                                                            hoặc cổng thanh toán điện tử.
+                                                        </div>
+                                                    </label>
+                                                </div>
+                                                <div className="form-check">
+                                                    <input
+                                                        id="pay-method-cod"
+                                                        type="radio"
+                                                        name="paymentChoice"
+                                                        className="form-check-input"
+                                                        checked={paymentChoice === 'COD'}
+                                                        onChange={() => setPaymentChoice('COD')}
+                                                    />
+                                                    <label
+                                                        htmlFor="pay-method-cod"
+                                                        className="form-check-label"
+                                                    >
+                                                        <strong>
+                                                            Thanh toán khi nhận hàng (COD)
+                                                        </strong>
+                                                        <div className="small text-muted">
+                                                            Kiểm tra hàng và thanh toán tiền mặt
+                                                            trực tiếp cho shipper khi nhận đơn.
+                                                        </div>
+                                                    </label>
+                                                </div>
+                                            </fieldset>
+                                        </div>
+
                                         {!selectedAddressId && (
                                             <div className="col-12 mb-3">
                                                 <div className="form-check">
@@ -302,7 +387,9 @@ export function CheckoutView() {
                                                         ? 'Đang xử lý...'
                                                         : quoteLoading || !quote
                                                           ? 'Đang tính báo giá...'
-                                                          : `Thanh toán VNPAY (${formatVndAmount(totalVnd)})`}
+                                                          : paymentChoice === 'COD'
+                                                            ? `Đặt hàng COD (${formatVndAmount(totalVnd)})`
+                                                            : `Thanh toán VNPAY (${formatVndAmount(totalVnd)})`}
                                                 </button>
                                                 <Link className="btn-return ms-3" href="/cart/view">
                                                     Return to cart
@@ -357,6 +444,61 @@ export function CheckoutView() {
                                                 </div>
                                             ))}
 
+                                            <div className="my-3 pt-3 border-top">
+                                                <label
+                                                    htmlFor="checkout-coupon-input"
+                                                    className="form-label small fw-bold mb-1"
+                                                >
+                                                    Mã giảm giá / Voucher
+                                                </label>
+                                                <div className="input-group input-group-sm">
+                                                    <input
+                                                        id="checkout-coupon-input"
+                                                        type="text"
+                                                        className="form-control text-uppercase"
+                                                        placeholder="Nhập mã giảm giá (VD: WELCOME10)"
+                                                        value={couponInput}
+                                                        disabled={validatingCoupon || isSubmitting}
+                                                        onChange={(e) =>
+                                                            setCouponInput(
+                                                                e.target.value.toUpperCase(),
+                                                            )
+                                                        }
+                                                    />
+                                                    {appliedCouponCode ? (
+                                                        <button
+                                                            type="button"
+                                                            className="btn btn-outline-danger rounded-0"
+                                                            onClick={removeCoupon}
+                                                        >
+                                                            Gỡ mã
+                                                        </button>
+                                                    ) : (
+                                                        <button
+                                                            type="button"
+                                                            className="btn btn-dark rounded-0"
+                                                            disabled={
+                                                                validatingCoupon ||
+                                                                !couponInput.trim()
+                                                            }
+                                                            onClick={() => void applyCoupon()}
+                                                        >
+                                                            {validatingCoupon
+                                                                ? 'Đang kiểm...'
+                                                                : 'Áp dụng'}
+                                                        </button>
+                                                    )}
+                                                </div>
+                                                {couponFeedback && (
+                                                    <div
+                                                        role="status"
+                                                        className={`small mt-1 ${couponFeedback.valid ? 'text-success fw-semibold' : 'text-danger'}`}
+                                                    >
+                                                        {couponFeedback.text}
+                                                    </div>
+                                                )}
+                                            </div>
+
                                             <div className="shipping-subtotal">
                                                 <p>
                                                     <span>
@@ -368,6 +510,23 @@ export function CheckoutView() {
                                                         </strong>
                                                     </span>
                                                 </p>
+                                                {Number(discountUsd) > 0 && (
+                                                    <p className="text-success">
+                                                        <span>
+                                                            Giảm giá (
+                                                            <strong>
+                                                                {quote?.couponCode ||
+                                                                    appliedCouponCode}
+                                                            </strong>{' '}
+                                                            · −{formatUsdPrice(discountUsd)})
+                                                        </span>
+                                                        <span>
+                                                            <strong>
+                                                                −{formatVndAmount(discountVnd)}
+                                                            </strong>
+                                                        </span>
+                                                    </p>
+                                                )}
                                                 <p>
                                                     <span>Phí giao hàng ({country})</span>
                                                     <span>
@@ -379,7 +538,10 @@ export function CheckoutView() {
                                                     </span>
                                                 </p>
                                                 <p>
-                                                    <span>Tỷ giá thanh toán VNPay</span>
+                                                    <span>
+                                                        Tỷ giá quy đổi (
+                                                        {paymentChoice === 'COD' ? 'COD' : 'VNPay'})
+                                                    </span>
                                                     <span>
                                                         1 USD ={' '}
                                                         {exchangeRate.toLocaleString('vi-VN')} VND

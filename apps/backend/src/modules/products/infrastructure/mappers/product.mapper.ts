@@ -29,7 +29,15 @@ export function resolveProductImageUrls(product: {
     };
 }
 
-export function toProductDto(product: ProductWithCategory): ProductDto {
+export interface ProductReviewAggregate {
+    averageRating: number;
+    reviewCount: number;
+}
+
+export function toProductDto(
+    product: ProductWithCategory,
+    reviewStats?: ProductReviewAggregate,
+): ProductDto {
     const { imageUrl, thumbnailUrl } = resolveProductImageUrls(product);
     const priceStr = product.price.toFixed(2);
     return {
@@ -50,6 +58,8 @@ export function toProductDto(product: ProductWithCategory): ProductDto {
             note: product.category.note,
             description: product.category.description,
         },
+        averageRating: reviewStats ? reviewStats.averageRating : 0,
+        reviewCount: reviewStats ? reviewStats.reviewCount : 0,
         createDate: product.createDate.toISOString().slice(0, 10),
         deletedAt: product.deletedAt ? product.deletedAt.toISOString() : null,
         createdAt: product.createdAt.toISOString(),

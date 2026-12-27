@@ -3,6 +3,7 @@
 import React, { useState } from 'react';
 import { UserAddressDto, UserDto } from '@webshop/contracts';
 import { ListLoadErrorState } from '../../components/shared/ListLoadErrorState';
+import { TableRowsSkeleton } from '../../components/shared/StorefrontSkeletons';
 import { useAccountActions, useMyAddresses } from './useAccount';
 
 interface AddressFormState {
@@ -251,9 +252,7 @@ export function AccountAddressesTab({ user }: { user: UserDto }) {
                         </div>
 
                         {isLoading ? (
-                            <div className="py-4 text-center text-muted">
-                                Đang tải sổ địa chỉ...
-                            </div>
+                            <TableRowsSkeleton rows={3} cols={3} />
                         ) : isError ? (
                             <ListLoadErrorState
                                 title="Không thể tải sổ địa chỉ"

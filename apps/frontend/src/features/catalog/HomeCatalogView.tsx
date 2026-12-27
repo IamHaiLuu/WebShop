@@ -6,6 +6,7 @@ import { PaginatedData, ProductDto, ProductSortOption } from '@webshop/contracts
 import { HomeHeroBanner } from './HomeHeroBanner';
 import { HomeProductGrid } from './HomeProductGrid';
 import { HomeCatalogPagination } from './HomeCatalogPagination';
+import { RecentlyViewedStrip } from './RecentlyViewedStrip';
 import { normalizeHomeCatalogParams } from './catalog-params';
 import { useHomeCatalogQuery } from './useCatalog';
 
@@ -119,6 +120,8 @@ export function HomeCatalogView({
                         buildPageHref={buildPageHref}
                     />
                 )}
+
+                <RecentlyViewedStrip />
 
                 <section className="feature-area">
                     <div className="container pb-1">

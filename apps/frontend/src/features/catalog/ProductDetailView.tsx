@@ -7,22 +7,113 @@ import { formatUsdPrice } from '@webshop/shared-utils';
 import { PageHeaderBanner } from '../../components/shared/PageHeaderBanner';
 import { ProductCard } from '../../components/shared/ProductCard';
 import { handleProductImageError, resolveBackendDetailUrl } from '../../lib/media-url';
+import { useToastStore } from '../../stores/toast.store';
 import { useCartActions } from '../cart/useCart';
 import { useWishlistActions } from '../cart/useWishlist';
 import { useProductDetailQuery, useProductReviewsQuery } from './useCatalog';
 import { ProductReviewsSection } from './ProductReviewsSection';
+import { RecentlyViewedStrip } from './RecentlyViewedStrip';
+import { recordRecentlyViewedProduct } from './useRecentlyViewed';
 
 export function ProductDetailView({ initialProduct }: { initialProduct: ProductDetailDto }) {
     const router = useRouter();
+    const showToast = useToastStore((s) => s.showToast);
     const [activeTab, setActiveTab] = useState<'description' | 'reviews'>('description');
     const [quantity, setQuantity] = useState<number>(1);
     const [lightboxOpen, setLightboxOpen] = useState(false);
+    const [showMobileStickyBar, setShowMobileStickyBar] = useState(false);
+    const [copyFeedback, setCopyFeedback] = useState('');
     const lightboxRef = useRef<HTMLDialogElement>(null);
+    const primaryCtaRef = useRef<HTMLDivElement>(null);
+    const copyTimerRef = useRef<number | null>(null);
+    const lastCopyAnnouncementRef = useRef('');
 
     const { addAndGoToCart, addAndCheckout, isPending: cartPending } = useCartActions();
     const { isFavorite, toggleFavorite } = useWishlistActions();
     const { data: item } = useProductDetailQuery(initialProduct);
     const { data: reviewsData } = useProductReviewsQuery(initialProduct.id);
+
+    useEffect(() => {
+        recordRecentlyViewedProduct(item);
+    }, [item]);
+
+    useEffect(() => {
+        const el = primaryCtaRef.current;
+        if (!el || typeof IntersectionObserver === 'undefined') return;
+        const observer = new IntersectionObserver(
+            ([entry]) => {
+                setShowMobileStickyBar(!entry.isIntersecting && entry.boundingClientRect.top < 0);
+            },
+            { threshold: 0 },
+        );
+        observer.observe(el);
+        return () => observer.disconnect();
+    }, []);
+
+    useEffect(() => {
+        return () => {
+            if (copyTimerRef.current !== null) {
+                window.clearTimeout(copyTimerRef.current);
+            }
+        };
+    }, []);
+
+    const announceCopyStatus = (ok: boolean) => {
+        if (copyTimerRef.current !== null) {
+            window.clearTimeout(copyTimerRef.current);
+        }
+        let msg = ok ? 'Đã sao chép liên kết' : 'Không thể sao chép';
+        if (msg === lastCopyAnnouncementRef.current) {
+            msg += '\u00A0';
+        }
+        lastCopyAnnouncementRef.current = msg;
+        setCopyFeedback(msg);
+        copyTimerRef.current = window.setTimeout(() => {
+            setCopyFeedback('');
+        }, 2200);
+    };
+
+    const handleCopyProductLink = async () => {
+        const url = typeof window !== 'undefined' ? window.location.href : '';
+        if (!url) return;
+        try {
+            if (navigator.clipboard?.writeText) {
+                await navigator.clipboard.writeText(url);
+            } else {
+                const ta = document.createElement('textarea');
+                ta.value = url;
+                ta.setAttribute('readonly', '');
+                ta.style.cssText = 'position:fixed;top:0;opacity:0';
+                document.body.appendChild(ta);
+                ta.select();
+                const ok = document.execCommand('copy');
+                ta.remove();
+                if (!ok) throw new Error('Copy failed');
+            }
+            announceCopyStatus(true);
+            showToast('success', 'Đã sao chép liên kết sản phẩm!');
+        } catch {
+            announceCopyStatus(false);
+            showToast('error', 'Không thể sao chép liên kết trên trình duyệt này.');
+        }
+    };
+
+    const handleNativeShare = async () => {
+        const url = typeof window !== 'undefined' ? window.location.href : '';
+        if (typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
+            try {
+                await navigator.share({
+                    title: item.name,
+                    text: `${item.name} - ${formatUsdPrice(item.price)} tại Julie WebShop`,
+                    url,
+                });
+                return;
+            } catch {
+                // User cancelled or share failed; fall back to copy
+            }
+        }
+        await handleCopyProductLink();
+    };
 
     useEffect(() => {
         const dialog = lightboxRef.current;
@@ -254,7 +345,7 @@ export function ProductDetailView({ initialProduct }: { initialProduct: ProductD
                                                         </span>
                                                     </a>
                                                 </div>
-                                                <div className="payment-button">
+                                                <div ref={primaryCtaRef} className="payment-button">
                                                     <a
                                                         href="#add-to-cart"
                                                         className={`btn-payment ${!inStock ? 'disabled opacity-50' : ''}`}
@@ -288,49 +379,39 @@ export function ProductDetailView({ initialProduct }: { initialProduct: ProductD
                                                         </button>
                                                     )}
                                                 </div>
-                                                <div className="social-sharing">
+                                                <div className="social-sharing align-items-center">
                                                     <span>Share:</span>
-                                                    <div className="social-icons">
-                                                        <a
-                                                            href="#share-fb"
-                                                            onClick={(e) => e.preventDefault()}
-                                                            aria-label="Facebook"
+                                                    <div className="julie-share-copy-wrap">
+                                                        <button
+                                                            type="button"
+                                                            className="julie-share-btn"
+                                                            onClick={() =>
+                                                                void handleCopyProductLink()
+                                                            }
                                                         >
                                                             <i
-                                                                className="fa fa-facebook"
+                                                                className="fa fa-link"
                                                                 aria-hidden="true"
                                                             ></i>
-                                                        </a>
-                                                        <a
-                                                            href="#share-tw"
-                                                            onClick={(e) => e.preventDefault()}
-                                                            aria-label="Twitter"
+                                                            Sao chép link
+                                                        </button>
+                                                        <button
+                                                            type="button"
+                                                            className="julie-share-btn"
+                                                            onClick={() => void handleNativeShare()}
                                                         >
                                                             <i
-                                                                className="fa fa-twitter"
+                                                                className="fa fa-share-alt"
                                                                 aria-hidden="true"
                                                             ></i>
-                                                        </a>
-                                                        <a
-                                                            href="#share-pin"
-                                                            onClick={(e) => e.preventDefault()}
-                                                            aria-label="Pinterest"
+                                                            Chia sẻ
+                                                        </button>
+                                                        <span
+                                                            role="status"
+                                                            className={`julie-copy-status-tip ${copyFeedback ? 'is-visible' : ''}`}
                                                         >
-                                                            <i
-                                                                className="fa fa-pinterest"
-                                                                aria-hidden="true"
-                                                            ></i>
-                                                        </a>
-                                                        <a
-                                                            href="#share-gp"
-                                                            onClick={(e) => e.preventDefault()}
-                                                            aria-label="Google"
-                                                        >
-                                                            <i
-                                                                className="fa fa-google-plus"
-                                                                aria-hidden="true"
-                                                            ></i>
-                                                        </a>
+                                                            {copyFeedback}
+                                                        </span>
                                                     </div>
                                                 </div>
                                             </div>
@@ -427,6 +508,44 @@ export function ProductDetailView({ initialProduct }: { initialProduct: ProductD
                     </div>
                 </div>
             </section>
+
+            <RecentlyViewedStrip excludeProductId={item.id} />
+
+            {inStock && (
+                <div
+                    className={`mobile-sticky-buy-bar ${showMobileStickyBar ? 'is-visible' : ''}`}
+                    aria-hidden={!showMobileStickyBar}
+                >
+                    <div className="min-w-0">
+                        <div className="small text-muted text-truncate" style={{ maxWidth: 150 }}>
+                            {item.name}
+                        </div>
+                        <div className="fw-bold" style={{ color: '#f76b6a' }}>
+                            {formatUsdPrice(item.price)}
+                        </div>
+                    </div>
+                    <div className="d-flex gap-2 flex-shrink-0">
+                        <button
+                            type="button"
+                            className="btn btn-dark btn-sm rounded-0 px-3 text-uppercase fw-semibold"
+                            tabIndex={showMobileStickyBar ? 0 : -1}
+                            disabled={cartPending}
+                            onClick={() => void addAndGoToCart(item.id, safeQty)}
+                        >
+                            Giỏ hàng
+                        </button>
+                        <button
+                            type="button"
+                            className="btn btn-outline-dark btn-sm rounded-0 px-3 text-uppercase fw-semibold"
+                            tabIndex={showMobileStickyBar ? 0 : -1}
+                            disabled={cartPending}
+                            onClick={() => void addAndCheckout(item.id, safeQty, router)}
+                        >
+                            Mua ngay
+                        </button>
+                    </div>
+                </div>
+            )}
 
             <dialog
                 ref={lightboxRef}

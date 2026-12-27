@@ -57,10 +57,21 @@ export function useSearchCatalogQuery(params: {
     cid?: string;
     sort?: ProductSortOption;
     availableOnly?: boolean;
+    minPrice?: number;
+    maxPrice?: number;
     safePage0: number;
     safeSize: number;
 }) {
-    const { keyword, cid, sort = 'id_asc', availableOnly = false, safePage0, safeSize } = params;
+    const {
+        keyword,
+        cid,
+        sort = 'id_asc',
+        availableOnly = false,
+        minPrice,
+        maxPrice,
+        safePage0,
+        safeSize,
+    } = params;
     return useQuery({
         queryKey: [
             ...QUERY_KEYS.searchProducts,
@@ -68,6 +79,8 @@ export function useSearchCatalogQuery(params: {
             cid ?? 'all',
             sort,
             availableOnly ? 'avail' : 'all',
+            minPrice ?? '',
+            maxPrice ?? '',
             safePage0,
             safeSize,
         ],
@@ -79,6 +92,8 @@ export function useSearchCatalogQuery(params: {
                 categoryId: cid,
                 sort,
                 available: availableOnly ? true : undefined,
+                minPrice,
+                maxPrice,
             }),
     });
 }
@@ -110,6 +125,8 @@ export function useProductReviewActions(productId: number) {
             void queryClient.invalidateQueries({
                 queryKey: [...QUERY_KEYS.productReviews, productId],
             });
+            void queryClient.invalidateQueries({ queryKey: QUERY_KEYS.homeProducts });
+            void queryClient.invalidateQueries({ queryKey: QUERY_KEYS.searchProducts });
             showToast('success', 'Cảm ơn bạn! Đánh giá sản phẩm đã được lưu.');
         },
         onError: (err: unknown) => {

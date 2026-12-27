@@ -1,5 +1,6 @@
 import { Module } from '@nestjs/common';
 import { CartModule } from '../cart/cart.module';
+import { CouponsModule } from '../coupons/coupons.module';
 import { InventoryModule } from '../inventory/inventory.module';
 import { PaymentsModule } from '../payments/payments.module';
 import { ProductsModule } from '../products/products.module';
@@ -9,7 +10,7 @@ import { OrdersService } from './application/services/orders.service';
 import { OrdersController } from './presentation/orders.controller';
 
 @Module({
-    imports: [CartModule, InventoryModule, PaymentsModule, ProductsModule],
+    imports: [CartModule, CouponsModule, InventoryModule, PaymentsModule, ProductsModule],
     controllers: [OrdersController],
     providers: [
         PrismaOrdersRepository,

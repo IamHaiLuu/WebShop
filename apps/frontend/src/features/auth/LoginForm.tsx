@@ -10,6 +10,7 @@ import { z } from 'zod';
 import { PageHeaderBanner } from '../../components/shared/PageHeaderBanner';
 import { PasswordInputField } from '../../components/shared/PasswordInputField';
 import { ApiClientError } from '../../lib/api-client';
+import { sanitizeReturnUrl } from '../../lib/return-url';
 import { useToastStore } from '../../stores/toast.store';
 import { useAuthMutations, useAuthSession } from './useAuth';
 
@@ -23,6 +24,7 @@ export function LoginForm() {
     const { loginMutation } = useAuthMutations();
 
     const initialMsg = searchParams?.get('message') || null;
+    const returnUrl = sanitizeReturnUrl(searchParams?.get('returnUrl'), '/');
     const [serverError, setServerError] = useState<string | null>(initialMsg);
 
     const {
@@ -39,7 +41,7 @@ export function LoginForm() {
         try {
             await loginMutation.mutateAsync(values);
             showToast('success', 'Logged in successfully');
-            router.push('/');
+            router.push(returnUrl);
         } catch (err) {
             const msg = err instanceof ApiClientError ? err.message : 'Wrong login information!';
             setServerError(msg);
@@ -167,7 +169,11 @@ export function LoginForm() {
                                                         Chưa có tài khoản?{' '}
                                                         <Link
                                                             className="btn-create fw-bold"
-                                                            href="/auth/register"
+                                                            href={
+                                                                returnUrl !== '/'
+                                                                    ? `/auth/register?returnUrl=${encodeURIComponent(returnUrl)}`
+                                                                    : '/auth/register'
+                                                            }
                                                         >
                                                             Đăng ký
                                                         </Link>

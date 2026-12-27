@@ -37,7 +37,7 @@ export class ProductsController {
     @Get()
     @ApiOperation({
         summary:
-            'Paginated product listing with category filter and accent-insensitive Vietnamese search',
+            'Paginated product listing with category filter, price range, and accent-insensitive Vietnamese search',
     })
     async findAll(
         @Query('page') page?: string,
@@ -46,14 +46,27 @@ export class ProductsController {
         @Query('cid') cid?: string,
         @Query('keyword') keyword?: string,
         @Query('available') available?: string,
+        @Query('minPrice') minPrice?: string,
+        @Query('maxPrice') maxPrice?: string,
         @Query('sort') sort?: 'newest' | 'price_asc' | 'price_desc' | 'id_asc',
     ) {
+        const parsedMin =
+            minPrice !== undefined && minPrice.trim() !== '' && Number.isFinite(Number(minPrice))
+                ? Math.max(0, Number(minPrice))
+                : undefined;
+        const parsedMax =
+            maxPrice !== undefined && maxPrice.trim() !== '' && Number.isFinite(Number(maxPrice))
+                ? Math.max(0, Number(maxPrice))
+                : undefined;
+
         return this.productsService.findAll({
             page: page ? Number(page) : 1,
             limit: limit ? Number(limit) : 10,
             categoryId: categoryId ?? cid,
             keyword,
             available: available === 'true' ? true : available === 'false' ? false : undefined,
+            minPrice: parsedMin,
+            maxPrice: parsedMax,
             sort,
         });
     }

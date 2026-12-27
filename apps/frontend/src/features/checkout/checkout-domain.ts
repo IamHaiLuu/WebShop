@@ -12,6 +12,9 @@ export function buildCheckoutFingerprint(params: {
     address: string;
     country: string;
     postalCode: string;
+    couponCode?: string;
+    customerNote?: string;
+    paymentMethod?: string;
     totalUsd: string;
     items: Array<{ productId: number; quantity: number }>;
 }): string {
@@ -23,6 +26,9 @@ export function buildCheckoutFingerprint(params: {
         params.address.trim(),
         params.country.trim(),
         params.postalCode.trim(),
+        (params.couponCode ?? '').trim().toUpperCase(),
+        (params.customerNote ?? '').trim(),
+        params.paymentMethod ?? 'ONLINE',
         params.totalUsd,
         itemsSig,
     ].join('|');

@@ -51,13 +51,14 @@ export class OrdersController {
     @Get('quote')
     @ApiOperation({
         summary:
-            'Authoritative backend checkout quote (live cart subtotal, shipping fee, FX rate, VND totals)',
+            'Authoritative backend checkout quote (live cart subtotal, coupon discount, shipping fee, FX rate, VND totals)',
     })
     async getCheckoutQuote(
         @CurrentUser() user: AuthenticatedSessionUser,
         @Query('country') country?: string,
+        @Query('couponCode') couponCode?: string,
     ) {
-        return this.ordersService.getCheckoutQuote(user.userId, country);
+        return this.ordersService.getCheckoutQuote(user.userId, country, couponCode);
     }
 
     @Post('checkout')

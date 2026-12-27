@@ -26,6 +26,7 @@ import {
 import { convertUsdToVnpayAmounts, removeVietnameseAccents } from '@webshop/shared-utils';
 import { loadAppEnv } from '../../../../config/env.config';
 import { PrismaService } from '../../../../infrastructure/prisma/prisma.service';
+import { evaluateCouponEntity, normalizeCouponCode } from '../../../coupons/coupons.module';
 import { InventoryService } from '../../../inventory/inventory.module';
 import { generateRefundRequestId } from '../../../payments/payments.module';
 import { resolveProductImageUrls } from '../../../products/infrastructure/mappers/product.mapper';
@@ -171,7 +172,37 @@ export class PrismaOrdersRepository implements OrdersRepository {
                 }
             }
 
-            const lockedTotalUsd = lockedSubtotalUsd.add(shippingFeeDecimal);
+            let lockedCouponId: string | null = null;
+            let appliedCouponCode: string | null = null;
+            let discountDecimal = new Prisma.Decimal(0);
+
+            if (input.couponCode?.trim()) {
+                const normalizedCode = normalizeCouponCode(input.couponCode);
+                const lockedCoupons = await tx.$queryRaw<Array<{ id: string }>>`
+                    SELECT "id"::text
+                    FROM "coupons"
+                    WHERE "code" = ${normalizedCode}
+                    FOR UPDATE
+                `;
+                if (!lockedCoupons || lockedCoupons.length === 0) {
+                    throw new BadRequestException(`Mã giảm giá "${normalizedCode}" không tồn tại.`);
+                }
+                const couponEntity = await tx.coupon.findUnique({
+                    where: { id: lockedCoupons[0].id },
+                });
+                if (!couponEntity) {
+                    throw new BadRequestException(`Mã giảm giá "${normalizedCode}" không tồn tại.`);
+                }
+                const evaluation = evaluateCouponEntity(couponEntity, lockedSubtotalUsd.toFixed(2));
+                if (!evaluation.valid) {
+                    throw new BadRequestException(evaluation.message);
+                }
+                lockedCouponId = couponEntity.id;
+                appliedCouponCode = couponEntity.code;
+                discountDecimal = new Prisma.Decimal(evaluation.discountUsd);
+            }
+
+            const lockedTotalUsd = lockedSubtotalUsd.sub(discountDecimal).add(shippingFeeDecimal);
             const expectedTotalMismatch =
                 input.expectedTotalUsd !== undefined &&
                 !new Prisma.Decimal(input.expectedTotalUsd).equals(lockedTotalUsd);
@@ -237,7 +268,7 @@ export class PrismaOrdersRepository implements OrdersRepository {
                 });
             }
 
-            const totalAmount = subtotalAmount.add(shippingFeeDecimal);
+            const totalAmount = subtotalAmount.sub(discountDecimal).add(shippingFeeDecimal);
             if (
                 input.expectedTotalUsd !== undefined &&
                 !new Prisma.Decimal(input.expectedTotalUsd).equals(totalAmount)
@@ -247,9 +278,10 @@ export class PrismaOrdersRepository implements OrdersRepository {
                 );
             }
 
-            const reservationExpiresAt = new Date(
-                Date.now() + input.reservationTtlMinutes * 60 * 1000,
-            );
+            const isCod = input.provider === PaymentProviderCode.COD;
+            const reservationExpiresAt = isCod
+                ? null
+                : new Date(Date.now() + input.reservationTtlMinutes * 60 * 1000);
             const transactionRef = `${input.orderCode}-${randomBytes(3).toString('hex').toUpperCase()}`;
             const { amountVnd } = convertUsdToVnpayAmounts(
                 totalAmount.toFixed(2),
@@ -264,12 +296,15 @@ export class PrismaOrdersRepository implements OrdersRepository {
                     address: input.address,
                     country: input.country,
                     postalCode: input.postalCode,
-                    orderStatus: OrderStatusEnum.PENDING,
+                    orderStatus: isCod ? OrderStatusEnum.CONFIRMED : OrderStatusEnum.PENDING,
                     paymentStatus: PaymentStatusEnum.PENDING,
                     currency: 'USD',
                     subtotalAmount,
+                    couponCode: appliedCouponCode,
+                    discountAmount: discountDecimal,
                     shippingFeeUsd: shippingFeeDecimal,
                     totalAmount,
+                    customerNote: input.customerNote?.trim() || null,
                     reservationExpiresAt,
                     items: {
                         create: preparedItems.map((pi) => ({
@@ -302,6 +337,13 @@ export class PrismaOrdersRepository implements OrdersRepository {
                     payments: true,
                 },
             });
+
+            if (lockedCouponId) {
+                await tx.coupon.update({
+                    where: { id: lockedCouponId },
+                    data: { usedCount: { increment: 1 } },
+                });
+            }
 
             await tx.inventoryTransaction.createMany({
                 data: preparedItems.map((pi) => ({
@@ -450,10 +492,11 @@ export class PrismaOrdersRepository implements OrdersRepository {
                     order_code: string;
                     order_status: string;
                     payment_status: string;
+                    coupon_code: string | null;
                     inventory_released_at: Date | null;
                 }>
             >`
-                SELECT "id", "order_code", "order_status"::text, "payment_status"::text, "inventory_released_at"
+                SELECT "id", "order_code", "order_status"::text, "payment_status"::text, "coupon_code", "inventory_released_at"
                 FROM "orders"
                 WHERE "id" = ${orderId}
                 FOR UPDATE
@@ -464,9 +507,14 @@ export class PrismaOrdersRepository implements OrdersRepository {
             }
 
             const lockedPayments = await tx.$queryRaw<
-                Array<{ id: string; status: string; refund_request_id: string | null }>
+                Array<{
+                    id: string;
+                    provider: string;
+                    status: string;
+                    refund_request_id: string | null;
+                }>
             >`
-                SELECT "id"::text, "status"::text, "refund_request_id"
+                SELECT "id"::text, "provider"::text, "status"::text, "refund_request_id"
                 FROM "payments"
                 WHERE "order_id" = ${orderId}
                 ORDER BY "created_at" ASC
@@ -476,6 +524,7 @@ export class PrismaOrdersRepository implements OrdersRepository {
             const currentOrder = lockedOrders[0];
             const currentOrderStatus = currentOrder.order_status as OrderStatus;
             const currentPaymentStatus = currentOrder.payment_status as PaymentStatus;
+            const paymentMethod = lockedPayments[0]?.provider as PaymentProviderCode | undefined;
 
             if (currentOrderStatus === targetStatus) {
                 throw new BadRequestException(`Đơn hàng đã ở trạng thái ${targetStatus}.`);
@@ -484,6 +533,7 @@ export class PrismaOrdersRepository implements OrdersRepository {
             const allowedNext = getAllowedNextOrderStatuses(
                 currentOrderStatus,
                 currentPaymentStatus,
+                paymentMethod,
             );
             if (!allowedNext.includes(targetStatus)) {
                 throw new BadRequestException(
@@ -493,6 +543,22 @@ export class PrismaOrdersRepository implements OrdersRepository {
 
             let nextPaymentStatus: PaymentStatusEnum =
                 currentPaymentStatus as unknown as PaymentStatusEnum;
+
+            if (
+                targetStatus === OrderStatus.COMPLETED &&
+                paymentMethod === PaymentProviderCode.COD &&
+                currentPaymentStatus === PaymentStatus.PENDING
+            ) {
+                nextPaymentStatus = PaymentStatusEnum.PAID;
+                await tx.payment.updateMany({
+                    where: { orderId, status: PaymentStatusEnum.PENDING },
+                    data: {
+                        status: PaymentStatusEnum.PAID,
+                        paidAt: new Date(),
+                        responseCode: 'COD_COLLECTED',
+                    },
+                });
+            }
 
             if (targetStatus === OrderStatus.CANCELLED) {
                 if (currentPaymentStatus === PaymentStatus.PAID) {
@@ -535,6 +601,14 @@ export class PrismaOrdersRepository implements OrdersRepository {
                         : `Order cancelled by staff/admin #${actorUserId}`,
                     actorUserId,
                 );
+
+                if (currentOrder.coupon_code) {
+                    await tx.$executeRaw`
+                        UPDATE "coupons"
+                        SET "used_count" = GREATEST("used_count" - 1, 0), "updated_at" = NOW()
+                        WHERE "code" = ${currentOrder.coupon_code}
+                    `;
+                }
             }
 
             return tx.order.update({
@@ -929,9 +1003,10 @@ export class PrismaOrdersRepository implements OrdersRepository {
                     user_id: number;
                     order_status: string;
                     payment_status: string;
+                    coupon_code: string | null;
                 }>
             >`
-                SELECT "id", "user_id", "order_status"::text, "payment_status"::text
+                SELECT "id", "user_id", "order_status"::text, "payment_status"::text, "coupon_code"
                 FROM "orders"
                 WHERE "id" = ${orderId}
                 FOR UPDATE
@@ -948,12 +1023,22 @@ export class PrismaOrdersRepository implements OrdersRepository {
                 );
             }
 
-            if (
-                current.order_status !== OrderStatusEnum.PENDING ||
-                current.payment_status !== PaymentStatusEnum.PENDING
-            ) {
+            const latestPay = await tx.payment.findFirst({
+                where: { orderId },
+                orderBy: { createdAt: 'desc' },
+                select: { provider: true },
+            });
+            const isCancellablePendingOnline =
+                current.order_status === OrderStatusEnum.PENDING &&
+                current.payment_status === PaymentStatusEnum.PENDING;
+            const isCancellableCodBeforeProcessing =
+                latestPay?.provider === PaymentProviderEnum.COD &&
+                current.order_status === OrderStatusEnum.CONFIRMED &&
+                current.payment_status === PaymentStatusEnum.PENDING;
+
+            if (!isCancellablePendingOnline && !isCancellableCodBeforeProcessing) {
                 throw new BadRequestException(
-                    'Chỉ có thể tự hủy đơn hàng đang chờ thanh toán (PENDING). Với đơn đã thanh toán hoặc đang xử lý, vui lòng liên hệ cửa hàng để được hỗ trợ.',
+                    'Chỉ có thể tự hủy đơn hàng đang chờ thanh toán (PENDING) hoặc đơn COD trước khi xử lý giao hàng. Vui lòng liên hệ cửa hàng để được hỗ trợ.',
                 );
             }
 
@@ -968,6 +1053,14 @@ export class PrismaOrdersRepository implements OrdersRepository {
                 `Unpaid order cancelled by customer #${userId}`,
                 userId,
             );
+
+            if (current.coupon_code) {
+                await tx.$executeRaw`
+                    UPDATE "coupons"
+                    SET "used_count" = GREATEST("used_count" - 1, 0), "updated_at" = NOW()
+                    WHERE "code" = ${current.coupon_code}
+                `;
+            }
 
             return tx.order.update({
                 where: { id: orderId },

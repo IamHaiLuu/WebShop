@@ -13,6 +13,7 @@ import {
     OrderDto,
     OrderStatus,
     PaginatedData,
+    PaymentProviderCode,
     PaymentStatus,
     PublicOrderTrackingDto,
     RoleCode,
@@ -28,6 +29,7 @@ import { RedisService } from '../../../../infrastructure/redis/redis.service';
 import { AuditLogsService } from '../../../audit-logs/audit-logs.module';
 import { AppSettingsService } from '../../../app-settings/app-settings.module';
 import { CartService } from '../../../cart/cart.module';
+import { CouponsService } from '../../../coupons/coupons.module';
 import { PaymentsService } from '../../../payments/payments.module';
 import { ProductsService } from '../../../products/products.module';
 import {
@@ -51,6 +53,7 @@ export class OrdersService {
         private readonly auditLogs: AuditLogsService,
         @Optional() private readonly appSettings?: AppSettingsService,
         @Optional() private readonly cartService?: CartService,
+        @Optional() private readonly couponsService?: CouponsService,
     ) {}
 
     private async getRuntimeCheckoutConfig() {
@@ -66,7 +69,11 @@ export class OrdersService {
               };
     }
 
-    async getCheckoutQuote(userId: number, countryInput?: string): Promise<CheckoutQuoteDto> {
+    async getCheckoutQuote(
+        userId: number,
+        countryInput?: string,
+        couponCodeInput?: string,
+    ): Promise<CheckoutQuoteDto> {
         const country = countryInput?.trim() || 'Vietnam';
         const [cart, runtimeCfg] = await Promise.all([
             this.cartService
@@ -81,21 +88,47 @@ export class OrdersService {
             this.getRuntimeCheckoutConfig(),
         ]);
 
-        const pricing = calculateCheckoutPricing(cart.totalAmount, country, {
-            exchangeRateUsdToVnd: runtimeCfg.exchangeRateUsdToVnd,
-            domesticShippingFeeUsd: runtimeCfg.domesticShippingFeeUsd,
-            internationalShippingFeeUsd: runtimeCfg.internationalShippingFeeUsd,
-        });
+        let appliedCouponCode: string | null = null;
+        let couponDiscountUsd = '0.00';
+        let couponMessage: string | null = null;
+
+        const trimmedCoupon = couponCodeInput?.trim();
+        if (trimmedCoupon && this.couponsService && cart.items.length > 0) {
+            const evalRes = await this.couponsService.validateForSubtotal(
+                trimmedCoupon,
+                cart.totalAmount,
+            );
+            couponMessage = evalRes.message;
+            if (evalRes.valid) {
+                appliedCouponCode = evalRes.code;
+                couponDiscountUsd = evalRes.discountUsd;
+            }
+        }
+
+        const pricing = calculateCheckoutPricing(
+            cart.totalAmount,
+            country,
+            {
+                exchangeRateUsdToVnd: runtimeCfg.exchangeRateUsdToVnd,
+                domesticShippingFeeUsd: runtimeCfg.domesticShippingFeeUsd,
+                internationalShippingFeeUsd: runtimeCfg.internationalShippingFeeUsd,
+            },
+            couponDiscountUsd,
+        );
 
         return {
             country,
             isDomesticVietnam: pricing.isDomesticVietnam,
             currency: cart.currency,
             subtotalUsd: pricing.subtotalUsd,
+            discountUsd: pricing.discountUsd,
+            couponCode: appliedCouponCode,
+            couponMessage,
             shippingFeeUsd: pricing.shippingFeeUsd,
             totalUsd: pricing.totalUsd,
             exchangeRateUsdToVnd: pricing.exchangeRateUsdToVnd,
             subtotalVnd: pricing.subtotalVnd,
+            discountVnd: pricing.discountVnd,
             shippingFeeVnd: pricing.shippingFeeVnd,
             totalVnd: pricing.totalVnd,
             vnpAmountMinor: pricing.vnpAmountMinor,
@@ -130,7 +163,10 @@ export class OrdersService {
         idempotencyKey?: string,
     ): Promise<CheckoutResultDto> {
         const runtimeCfg = await this.getRuntimeCheckoutConfig();
-        const resolvedProvider = this.paymentsService.resolveProvider(dto.provider);
+        const isCod = dto.provider === PaymentProviderCode.COD;
+        const providerCode = isCod
+            ? PaymentProviderCode.COD
+            : this.paymentsService.resolveProvider(dto.provider).providerCode;
         const orderCode = this.generateOrderCode();
         const country = dto.country?.trim() || 'Vietnam';
         const shippingFeeUsd = (
@@ -146,7 +182,9 @@ export class OrdersService {
             country,
             postalCode: dto.postalCode?.trim() || '',
             shippingFeeUsd,
-            provider: resolvedProvider.providerCode,
+            couponCode: dto.couponCode?.trim() || undefined,
+            customerNote: dto.customerNote?.trim() || undefined,
+            provider: providerCode,
             exchangeRateUsdToVnd: runtimeCfg.exchangeRateUsdToVnd,
             reservationTtlMinutes: runtimeCfg.orderReservationTtlMinutes,
             allowPriceSync: Boolean(dto.confirmPriceChange),
@@ -154,18 +192,21 @@ export class OrdersService {
             idempotencyKey,
         });
 
-        const paymentUrl = this.paymentsService.buildPaymentUrlForOrder({
-            providerCode: created.provider,
-            orderId: created.order.id,
-            orderCode: created.order.orderCode,
-            paymentId: created.paymentId,
-            transactionRef: created.transactionRef,
-            amountUsd: created.order.totalAmount,
-            expiresAt: created.order.reservationExpiresAt
-                ? new Date(created.order.reservationExpiresAt)
-                : undefined,
-            clientIp,
-        });
+        const paymentUrl =
+            created.provider === PaymentProviderCode.COD
+                ? `/order/detail/${created.order.id}?placed=cod`
+                : this.paymentsService.buildPaymentUrlForOrder({
+                      providerCode: created.provider,
+                      orderId: created.order.id,
+                      orderCode: created.order.orderCode,
+                      paymentId: created.paymentId,
+                      transactionRef: created.transactionRef,
+                      amountUsd: created.order.totalAmount,
+                      expiresAt: created.order.reservationExpiresAt
+                          ? new Date(created.order.reservationExpiresAt)
+                          : undefined,
+                      clientIp,
+                  });
 
         if (!created.reusedIdempotentOrder) {
             await Promise.all([
@@ -180,6 +221,8 @@ export class OrdersService {
                 metadata: {
                     orderCode: created.order.orderCode,
                     shippingFeeUsd,
+                    couponCode: created.order.couponCode ?? null,
+                    discountAmount: created.order.discountAmount ?? '0.00',
                     totalAmountUsd: created.order.totalAmount,
                     totalAmountVnd: created.order.totalAmountVnd,
                     provider: created.provider,

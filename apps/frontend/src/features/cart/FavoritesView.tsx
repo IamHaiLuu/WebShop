@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { PageHeaderBanner } from '../../components/shared/PageHeaderBanner';
 import { ProductCard } from '../../components/shared/ProductCard';
 import { ListLoadErrorState } from '../../components/shared/ListLoadErrorState';
+import { ProductGridSkeleton } from '../../components/shared/StorefrontSkeletons';
 import { useAuthSession } from '../auth/useAuth';
 import { useCartActions } from './useCart';
 import { useWishlist, useWishlistActions } from './useWishlist';
@@ -42,9 +43,7 @@ export function FavoritesView() {
                     <div className="row">
                         <div className="col-12">
                             {sessionLoading || (isAuthenticated && isLoading) ? (
-                                <div className="text-center py-5">
-                                    Đang tải danh sách yêu thích...
-                                </div>
+                                <ProductGridSkeleton count={4} />
                             ) : isAuthenticated && isError ? (
                                 <ListLoadErrorState
                                     title="Không thể tải danh sách yêu thích"

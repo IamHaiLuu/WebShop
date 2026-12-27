@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { formatUsdPrice } from '@webshop/shared-utils';
 import { PageHeaderBanner } from '../../components/shared/PageHeaderBanner';
 import { ListLoadErrorState } from '../../components/shared/ListLoadErrorState';
+import { TableRowsSkeleton } from '../../components/shared/StorefrontSkeletons';
 import { handleProductImageError, resolveBackendThumbnailUrl } from '../../lib/media-url';
 import { useAuthSession } from '../auth/useAuth';
 import { useCart, useCartActions } from './useCart';
@@ -123,8 +124,8 @@ export function CartView() {
                                         <tbody>
                                             {isLoading && isAuthenticated ? (
                                                 <tr>
-                                                    <td colSpan={6} className="py-4 text-center">
-                                                        Đang tải giỏ hàng...
+                                                    <td colSpan={6} className="p-3">
+                                                        <TableRowsSkeleton rows={3} cols={5} />
                                                     </td>
                                                 </tr>
                                             ) : isError && isAuthenticated ? (

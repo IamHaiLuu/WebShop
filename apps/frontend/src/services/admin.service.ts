@@ -6,6 +6,8 @@ import {
     AuditLogDto,
     CategoryDto,
     ContactTicketStatus,
+    CouponDto,
+    CreateCouponPayload,
     CustomerSupportSummaryDto,
     DashboardSummaryDto,
     InventorySummaryDto,
@@ -21,6 +23,7 @@ import {
     RoleDto,
     SiteSettingsDto,
     UpdateContactTicketPayload,
+    UpdateCouponPayload,
     UpdateSiteSettingsPayload,
     UserAuthorityEntryDto,
     UserDto,
@@ -352,4 +355,23 @@ export const adminApi = {
                 body: { isActive },
             },
         ),
+
+    getCoupons: () => apiFetch<CouponDto[]>('/coupons', { cache: 'no-store' }),
+
+    createCoupon: (payload: CreateCouponPayload) =>
+        apiFetch<CouponDto>('/coupons', {
+            method: 'POST',
+            body: payload,
+        }),
+
+    updateCoupon: (id: string, payload: UpdateCouponPayload) =>
+        apiFetch<CouponDto>(`/coupons/${encodeURIComponent(id)}`, {
+            method: 'PATCH',
+            body: payload,
+        }),
+
+    deleteCoupon: (id: string) =>
+        apiFetch<{ deleted: boolean }>(`/coupons/${encodeURIComponent(id)}`, {
+            method: 'DELETE',
+        }),
 };

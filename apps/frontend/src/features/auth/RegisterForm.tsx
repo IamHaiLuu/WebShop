@@ -2,7 +2,7 @@
 
 import React, { useState } from 'react';
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { registerSchema } from '@webshop/contracts';
@@ -10,12 +10,15 @@ import { z } from 'zod';
 import { PageHeaderBanner } from '../../components/shared/PageHeaderBanner';
 import { PasswordInputField } from '../../components/shared/PasswordInputField';
 import { ApiClientError } from '../../lib/api-client';
+import { sanitizeReturnUrl } from '../../lib/return-url';
 import { useAuthMutations } from './useAuth';
 
 type RegisterFormValues = z.infer<typeof registerSchema>;
 
 export function RegisterForm() {
     const router = useRouter();
+    const searchParams = useSearchParams();
+    const returnUrl = sanitizeReturnUrl(searchParams?.get('returnUrl'), '/');
     const { registerMutation } = useAuthMutations();
     const [feedback, setFeedback] = useState<{ type: 'success' | 'error'; text: string } | null>(
         null,
@@ -36,7 +39,11 @@ export function RegisterForm() {
             const res = await registerMutation.mutateAsync(values);
             setFeedback({ type: 'success', text: res.message });
             setTimeout(() => {
-                router.push('/auth/login/form');
+                router.push(
+                    returnUrl !== '/'
+                        ? `/auth/login/form?returnUrl=${encodeURIComponent(returnUrl)}`
+                        : '/auth/login/form',
+                );
             }, 1500);
         } catch (err) {
             const msg =

@@ -39,8 +39,8 @@ export function StorefrontDocumentShell({
                     rel="stylesheet"
                     href="https://cdn.jsdelivr.net/npm/material-design-iconic-font@2.2.0/dist/css/material-design-iconic-font.min.css"
                 />
-                <link rel="stylesheet" href="/assets/css/style.css" />
-                <link rel="stylesheet" href="/assets/css/favorite.css" />
+                <link rel="stylesheet" href="/assets/css/style.css?v=20261227b" />
+                <link rel="stylesheet" href="/assets/css/favorite.css?v=20261227b" />
             </head>
             <body className="preloader-deactive">
                 <AppQueryProvider>

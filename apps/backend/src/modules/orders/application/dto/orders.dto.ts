@@ -40,6 +40,18 @@ export class CreateCheckoutDto {
     @IsEnum(PaymentProviderCode)
     provider?: PaymentProviderCode;
 
+    @ApiPropertyOptional({ example: 'WELCOME10' })
+    @IsOptional()
+    @IsString()
+    @MaxLength(40)
+    couponCode?: string;
+
+    @ApiPropertyOptional({ example: 'Giao giờ hành chính, gọi trước 15 phút.' })
+    @IsOptional()
+    @IsString()
+    @MaxLength(500)
+    customerNote?: string;
+
     @ApiPropertyOptional({ default: false })
     @IsOptional()
     @IsBoolean()

@@ -1,9 +1,11 @@
 'use client';
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { CartDto } from '@webshop/contracts';
 import { useRouter } from 'next/navigation';
 import { QUERY_KEYS } from '../../hooks/query-keys';
 import { ApiClientError } from '../../lib/api-client';
+import { buildLoginUrlWithReturn } from '../../lib/return-url';
 import { shoppingApi } from '../../services/shopping.service';
 import { useToastStore } from '../../stores/toast.store';
 import { useAuthSession } from '../auth/useAuth';
@@ -25,7 +27,7 @@ export function useCartActions() {
     const ensureLoggedIn = (): boolean => {
         if (!session?.authenticated) {
             showToast('warning', 'Vui lòng đăng nhập để thêm sản phẩm vào giỏ hàng!');
-            router.push('/auth/login/form');
+            router.push(buildLoginUrlWithReturn());
             return false;
         }
         return true;
@@ -53,10 +55,41 @@ export function useCartActions() {
     const updateMutation = useMutation({
         mutationFn: ({ productId, quantity }: { productId: number; quantity: number }) =>
             shoppingApi.updateCartQuantity(productId, quantity),
+        onMutate: async ({ productId, quantity }) => {
+            await queryClient.cancelQueries({ queryKey: QUERY_KEYS.cart });
+            const previousCart = queryClient.getQueryData<CartDto>(QUERY_KEYS.cart);
+            if (previousCart) {
+                const nextItems = previousCart.items.map((item) => {
+                    if (item.productId !== productId) return item;
+                    const subtotalNum = Number((item.unitPriceNumber * quantity).toFixed(2));
+                    return {
+                        ...item,
+                        quantity,
+                        subtotal: subtotalNum.toFixed(2),
+                        subtotalNumber: subtotalNum,
+                    };
+                });
+                const totalQuantity = nextItems.reduce((sum, it) => sum + it.quantity, 0);
+                const totalAmountNumber = Number(
+                    nextItems.reduce((sum, it) => sum + it.subtotalNumber, 0).toFixed(2),
+                );
+                queryClient.setQueryData<CartDto>(QUERY_KEYS.cart, {
+                    ...previousCart,
+                    items: nextItems,
+                    totalQuantity,
+                    totalAmount: totalAmountNumber.toFixed(2),
+                    totalAmountNumber,
+                });
+            }
+            return { previousCart };
+        },
         onSuccess: (updatedCart) => {
             syncCartQueries(updatedCart);
         },
-        onError: (err: unknown) => {
+        onError: (err: unknown, _vars, context) => {
+            if (context?.previousCart) {
+                queryClient.setQueryData(QUERY_KEYS.cart, context.previousCart);
+            }
             const msg = err instanceof ApiClientError ? err.message : 'Lỗi khi cập nhật số lượng!';
             showToast('error', msg);
             void queryClient.invalidateQueries({ queryKey: QUERY_KEYS.cart });
@@ -65,11 +98,33 @@ export function useCartActions() {
 
     const removeMutation = useMutation({
         mutationFn: (productId: number) => shoppingApi.removeFromCart(productId),
+        onMutate: async (productId) => {
+            await queryClient.cancelQueries({ queryKey: QUERY_KEYS.cart });
+            const previousCart = queryClient.getQueryData<CartDto>(QUERY_KEYS.cart);
+            if (previousCart) {
+                const nextItems = previousCart.items.filter((item) => item.productId !== productId);
+                const totalQuantity = nextItems.reduce((sum, it) => sum + it.quantity, 0);
+                const totalAmountNumber = Number(
+                    nextItems.reduce((sum, it) => sum + it.subtotalNumber, 0).toFixed(2),
+                );
+                queryClient.setQueryData<CartDto>(QUERY_KEYS.cart, {
+                    ...previousCart,
+                    items: nextItems,
+                    totalQuantity,
+                    totalAmount: totalAmountNumber.toFixed(2),
+                    totalAmountNumber,
+                });
+            }
+            return { previousCart };
+        },
         onSuccess: (updatedCart) => {
             syncCartQueries(updatedCart);
             showToast('success', 'Đã xóa sản phẩm khỏi giỏ hàng!');
         },
-        onError: () => {
+        onError: (_err, _vars, context) => {
+            if (context?.previousCart) {
+                queryClient.setQueryData(QUERY_KEYS.cart, context.previousCart);
+            }
             showToast('error', 'Lỗi khi xóa sản phẩm!');
         },
     });

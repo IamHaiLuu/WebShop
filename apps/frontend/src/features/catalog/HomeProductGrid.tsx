@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { ProductDto } from '@webshop/contracts';
 import { ProductCard } from '../../components/shared/ProductCard';
 import { ListLoadErrorState } from '../../components/shared/ListLoadErrorState';
+import { ProductGridSkeleton } from '../../components/shared/StorefrontSkeletons';
 
 export function HomeProductGrid({
     items,
@@ -33,19 +34,7 @@ export function HomeProductGrid({
                         </div>
 
                         {isLoading ? (
-                            <div className="row">
-                                {Array.from({ length: 4 }).map((_, idx) => (
-                                    <div className="col-md-3 mb-4" key={idx}>
-                                        <div
-                                            style={{
-                                                height: 231,
-                                                backgroundColor: '#f6f7f8',
-                                                borderRadius: 4,
-                                            }}
-                                        />
-                                    </div>
-                                ))}
-                            </div>
+                            <ProductGridSkeleton count={8} />
                         ) : isError ? (
                             <ListLoadErrorState
                                 title="Không thể tải danh sách sản phẩm"

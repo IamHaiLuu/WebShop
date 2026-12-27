@@ -21,11 +21,18 @@ export function toOrderDto(order: OrderFullPayload): OrderDto {
     const env = loadAppEnv();
     const totalStr = order.totalAmount.toFixed(2);
     const shippingStr = (order.shippingFeeUsd ?? new Prisma.Decimal(0)).toFixed(2);
+    const discountStr = (order.discountAmount ?? new Prisma.Decimal(0)).toFixed(2);
     const subtotalStr = order.subtotalAmount
         ? order.subtotalAmount.toFixed(2)
-        : order.totalAmount.sub(order.shippingFeeUsd ?? new Prisma.Decimal(0)).toFixed(2);
+        : order.totalAmount
+              .add(order.discountAmount ?? new Prisma.Decimal(0))
+              .sub(order.shippingFeeUsd ?? new Prisma.Decimal(0))
+              .toFixed(2);
 
     const primaryPayment = order.payments[0];
+    const paymentMethod = primaryPayment
+        ? (primaryPayment.provider as unknown as PaymentProviderCode)
+        : undefined;
     const effectiveRate = primaryPayment?.exchangeRateUsdToVnd
         ? Number(primaryPayment.exchangeRateUsdToVnd.toFixed(2))
         : env.VNPAY_EXCHANGE_RATE_USD_TO_VND;
@@ -34,6 +41,7 @@ export function toOrderDto(order: OrderFullPayload): OrderDto {
         : String(convertUsdToVnpayAmounts(totalStr, effectiveRate).amountVnd);
 
     const canContinuePayment = Boolean(
+        paymentMethod !== PaymentProviderCode.COD &&
         order.orderStatus === OrderStatusEnum.PENDING &&
         order.paymentStatus === PaymentStatusEnum.PENDING &&
         !order.inventoryReleasedAt &&
@@ -55,13 +63,17 @@ export function toOrderDto(order: OrderFullPayload): OrderDto {
         paymentStatus: order.paymentStatus as unknown as PaymentStatus,
         currency: order.currency,
         subtotalAmount: subtotalStr,
+        couponCode: order.couponCode ?? null,
+        discountAmount: discountStr,
         shippingFeeUsd: shippingStr,
         totalAmount: totalStr,
         totalAmountNumber: Number(totalStr),
         exchangeRateUsdToVnd: effectiveRate,
         totalAmountVnd,
+        paymentMethod,
         vnpayTransactionId: order.vnpayTransactionId,
         trackingCode: order.trackingCode ?? null,
+        customerNote: order.customerNote ?? null,
         internalNote: order.internalNote ?? null,
         reservationExpiresAt: order.reservationExpiresAt
             ? order.reservationExpiresAt.toISOString()

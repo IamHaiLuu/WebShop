@@ -10,8 +10,9 @@ import {
     AdminContactsTab,
     AdminNewsletterTab,
 } from '../../../../features/admin-operations/AdminContactsNewsletterTabs';
+import { AdminCouponsTab } from '../../../../features/admin-operations/AdminCouponsTab';
 
-type OperationsTab = 'audit' | 'exceptions' | 'contacts' | 'newsletter';
+type OperationsTab = 'audit' | 'exceptions' | 'contacts' | 'newsletter' | 'coupons';
 
 function AdminOperationsContent() {
     const searchParams = useSearchParams();
@@ -20,7 +21,10 @@ function AdminOperationsContent() {
 
     const tabParam = searchParams?.get('tab');
     const initialTab: OperationsTab =
-        tabParam === 'exceptions' || tabParam === 'contacts' || tabParam === 'newsletter'
+        tabParam === 'exceptions' ||
+        tabParam === 'contacts' ||
+        tabParam === 'newsletter' ||
+        tabParam === 'coupons'
             ? tabParam
             : 'audit';
 
@@ -106,6 +110,18 @@ function AdminOperationsContent() {
                         >
                             NEWSLETTER
                         </a>
+                        <a
+                            href="#coupons"
+                            className={`nav-link ${activeTab === 'coupons' ? 'active' : ''}`}
+                            role="tab"
+                            aria-selected={activeTab === 'coupons'}
+                            onClick={(e) => {
+                                e.preventDefault();
+                                setActiveTab('coupons');
+                            }}
+                        >
+                            COUPONS (VOUCHER)
+                        </a>
                     </div>
                 </nav>
 
@@ -114,6 +130,7 @@ function AdminOperationsContent() {
                     {activeTab === 'exceptions' && <AdminExceptionsTab isAdmin={isAdmin} />}
                     {activeTab === 'contacts' && <AdminContactsTab isAdmin={isAdmin} />}
                     {activeTab === 'newsletter' && <AdminNewsletterTab isAdmin={isAdmin} />}
+                    {activeTab === 'coupons' && <AdminCouponsTab isAdmin={isAdmin} />}
                 </div>
             </div>
         </div>
