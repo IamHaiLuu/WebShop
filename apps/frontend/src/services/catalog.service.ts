@@ -1,103 +1,102 @@
 import {
-  CategoryDto,
-  MediaDto,
-  PaginatedData,
-  ProductDetailDto,
-  ProductDto,
+    CategoryDto,
+    MediaDto,
+    PaginatedData,
+    ProductDetailDto,
+    ProductDto,
 } from '@webshop/contracts';
 import { apiFetch } from '../lib/api-client';
 
 export const catalogApi = {
-  getCategories: () => apiFetch<CategoryDto[]>('/categories'),
+    getCategories: () => apiFetch<CategoryDto[]>('/categories'),
 
-  createCategory: (payload: { id?: string; name: string; note?: string; description?: string }) =>
-    apiFetch<CategoryDto>('/categories', {
-      method: 'POST',
-      body: payload,
-    }),
+    createCategory: (payload: { id?: string; name: string; note?: string; description?: string }) =>
+        apiFetch<CategoryDto>('/categories', {
+            method: 'POST',
+            body: payload,
+        }),
 
-  updateCategory: (
-    id: string,
-    payload: { name?: string; note?: string; description?: string },
-  ) =>
-    apiFetch<CategoryDto>(`/categories/${encodeURIComponent(id)}`, {
-      method: 'PUT',
-      body: payload,
-    }),
+    updateCategory: (id: string, payload: { name?: string; note?: string; description?: string }) =>
+        apiFetch<CategoryDto>(`/categories/${encodeURIComponent(id)}`, {
+            method: 'PUT',
+            body: payload,
+        }),
 
-  deleteCategory: (id: string) =>
-    apiFetch<{ deleted: boolean }>(`/categories/${encodeURIComponent(id)}`, {
-      method: 'DELETE',
-    }),
+    deleteCategory: (id: string) =>
+        apiFetch<{ deleted: boolean }>(`/categories/${encodeURIComponent(id)}`, {
+            method: 'DELETE',
+        }),
 
-  getProducts: (params: {
-    page?: number;
-    limit?: number;
-    categoryId?: string;
-    keyword?: string;
-    available?: boolean;
-  } = {}) => {
-    const qs = new URLSearchParams();
-    if (params.page) qs.set('page', String(params.page));
-    if (params.limit) qs.set('limit', String(params.limit));
-    if (params.categoryId) qs.set('categoryId', params.categoryId);
-    if (params.keyword) qs.set('keyword', params.keyword);
-    if (params.available !== undefined) qs.set('available', String(params.available));
-    const query = qs.toString();
-    return apiFetch<PaginatedData<ProductDto>>(`/products${query ? `?${query}` : ''}`);
-  },
-
-  getProductDetail: (id: number | string) =>
-    apiFetch<ProductDetailDto>(`/products/${encodeURIComponent(String(id))}`),
-
-  createProduct: (payload: {
-    name: string;
-    price: number;
-    quantity: number;
-    categoryId: string;
-    available: boolean;
-    primaryMediaId?: string | null;
-    createDate?: string;
-  }) =>
-    apiFetch<ProductDto>('/products', {
-      method: 'POST',
-      body: payload,
-    }),
-
-  updateProduct: (
-    id: number,
-    payload: {
-      name?: string;
-      price?: number;
-      quantity?: number;
-      categoryId?: string;
-      available?: boolean;
-      primaryMediaId?: string | null;
-      createDate?: string;
+    getProducts: (
+        params: {
+            page?: number;
+            limit?: number;
+            categoryId?: string;
+            keyword?: string;
+            available?: boolean;
+        } = {},
+    ) => {
+        const qs = new URLSearchParams();
+        if (params.page) qs.set('page', String(params.page));
+        if (params.limit) qs.set('limit', String(params.limit));
+        if (params.categoryId) qs.set('categoryId', params.categoryId);
+        if (params.keyword) qs.set('keyword', params.keyword);
+        if (params.available !== undefined) qs.set('available', String(params.available));
+        const query = qs.toString();
+        return apiFetch<PaginatedData<ProductDto>>(`/products${query ? `?${query}` : ''}`);
     },
-  ) =>
-    apiFetch<ProductDto>(`/products/${id}`, {
-      method: 'PUT',
-      body: payload,
-    }),
 
-  deleteProduct: (id: number) =>
-    apiFetch<{ deleted: boolean }>(`/products/${id}`, {
-      method: 'DELETE',
-    }),
+    getProductDetail: (id: number | string) =>
+        apiFetch<ProductDetailDto>(`/products/${encodeURIComponent(String(id))}`),
 
-  uploadMedia: (file: File, purpose: 'PRODUCT' | 'CATEGORY' | 'AVATAR' = 'PRODUCT') => {
-    const formData = new FormData();
-    formData.append('file', file);
-    return apiFetch<MediaDto>(`/media/upload?purpose=${purpose}`, {
-      method: 'POST',
-      body: formData,
-    });
-  },
+    createProduct: (payload: {
+        name: string;
+        price: number;
+        quantity: number;
+        categoryId: string;
+        available: boolean;
+        primaryMediaId?: string | null;
+        createDate?: string;
+    }) =>
+        apiFetch<ProductDto>('/products', {
+            method: 'POST',
+            body: payload,
+        }),
 
-  submitContact: (payload: { name: string; email: string; phone?: string; message: string }) =>
-    apiFetch<{ message: string }>('/notifications/contact', {
-      method: 'POST',
-      body: payload,
-    }),
+    updateProduct: (
+        id: number,
+        payload: {
+            name?: string;
+            price?: number;
+            quantity?: number;
+            categoryId?: string;
+            available?: boolean;
+            primaryMediaId?: string | null;
+            createDate?: string;
+        },
+    ) =>
+        apiFetch<ProductDto>(`/products/${id}`, {
+            method: 'PUT',
+            body: payload,
+        }),
+
+    deleteProduct: (id: number) =>
+        apiFetch<{ deleted: boolean }>(`/products/${id}`, {
+            method: 'DELETE',
+        }),
+
+    uploadMedia: (file: File, purpose: 'PRODUCT' | 'CATEGORY' | 'AVATAR' = 'PRODUCT') => {
+        const formData = new FormData();
+        formData.append('file', file);
+        return apiFetch<MediaDto>(`/media/upload?purpose=${purpose}`, {
+            method: 'POST',
+            body: formData,
+        });
+    },
+
+    submitContact: (payload: { name: string; email: string; phone?: string; message: string }) =>
+        apiFetch<{ message: string }>('/notifications/contact', {
+            method: 'POST',
+            body: payload,
+        }),
 };

@@ -44,14 +44,15 @@ docker compose ps
 # Tạm dừng hệ thống (không mất dữ liệu)
 docker compose stop
 ```
+
 > **Cảnh báo an toàn**: Tuyệt đối **không** dùng `docker compose down -v` trong vận hành thông thường vì cờ `-v` sẽ xóa các Docker Volumes chứa database và ảnh sản phẩm.
 
 - **Trang chủ khách hàng**: http://localhost:8080
 - **Trang quản trị Admin**: http://localhost:8080/admin
 - **Tài khoản mặc định**:
-  - **Admin**: `admin` / `Admin@123456` (hoặc đăng nhập Google bằng email quản trị)
-  - **Staff**: `staff` / `Staff@123456`
-  - **Customer**: `user` / `User@123456`
+    - **Admin**: `admin` / `Admin@123456` (hoặc đăng nhập Google bằng email quản trị)
+    - **Staff**: `staff` / `Staff@123456`
+    - **Customer**: `user` / `User@123456`
 
 ---
 
@@ -66,32 +67,35 @@ Mô hình Garage Single Node lưu trên 1 máy không có dự phòng phần c�
 # Hoặc sao lưu thẳng sang ổ đĩa ngoài / NAS
 .\scripts\backup\backup.ps1 -TargetDir "D:\Backups\WebShop2"
 ```
-*(Trên Linux/macOS sử dụng `./scripts/backup/backup.sh`).*
+
+_(Trên Linux/macOS sử dụng `./scripts/backup/backup.sh`)._
 
 ---
 
 ## 4. Setup Lại Cơ Bản & Chuyển Hệ Thống Sang Máy Tính Khác
 
 ### Trường hợp A — Chuyển toàn bộ dữ liệu thật sang máy mới (Khuyến nghị)
+
 1. **Cài đặt trên máy mới**: Chỉ cần cài **Docker Desktop** (Windows/macOS) hoặc **Docker Engine + Docker Compose** (Linux) — không bắt buộc cài Node.js hay PostgreSQL trên máy host.
 2. **Chép mã nguồn & cấu hình**: Copy thư mục `WebShop` (kèm tệp `.env` và thư mục snapshot trong `backups/`) sang máy mới.
 3. **Khởi tạo container rỗng**:
-   ```powershell
-   cd WebShop
-   docker compose up -d --build
-   ```
-   *(Backend sẽ tự động khởi tạo layout/buckets trên Garage và áp dụng Prisma Migration).*
+    ```powershell
+    cd WebShop
+    docker compose up -d --build
+    ```
+    _(Backend sẽ tự động khởi tạo layout/buckets trên Garage và áp dụng Prisma Migration)._
 4. **Kiểm thử bản sao lưu (không ghi đè)**:
-   ```powershell
-   .\scripts\restore\restore.ps1 -BackupDir ".\backups\webshop-backup-<TIMESTAMP>"
-   ```
+    ```powershell
+    .\scripts\restore\restore.ps1 -BackupDir ".\backups\webshop-backup-<TIMESTAMP>"
+    ```
 5. **Phục hồi chính thức toàn bộ Database & 77+ bộ ảnh WebP**:
-   ```powershell
-   .\scripts\restore\restore.ps1 -BackupDir ".\backups\webshop-backup-<TIMESTAMP>" -LiveRestore -ConfirmToken "RESTORE-LIVE"
-   docker compose restart webshop-backend
-   ```
+    ```powershell
+    .\scripts\restore\restore.ps1 -BackupDir ".\backups\webshop-backup-<TIMESTAMP>" -LiveRestore -ConfirmToken "RESTORE-LIVE"
+    docker compose restart webshop-backend
+    ```
 
 ### Trường hợp B — Cài mới hoàn toàn từ đầu với dữ liệu mẫu (không dùng bản backup)
+
 ```powershell
 cd WebShop
 Copy-Item .env.example .env
@@ -106,6 +110,6 @@ docker exec webshop-backend node /app/dist/seed.js
 
 - **Mở code trên IDE để phát triển thêm**: Do thư mục `node_modules` trên máy host đã được lược bỏ để bộ mã nguồn siêu nhẹ (~4 MB), nếu cần mở code sửa trực tiếp trên VS Code với gợi ý kiểu TypeScript, chỉ cần chạy `pnpm install` tại thư mục gốc `WebShop/`.
 - **Gmail SMTP**: Đặt `SMTP_ENABLED=true`, cấu hình `SMTP_USER` và `SMTP_PASSWORD` (App Password 16 ký tự của Gmail).
-- **Google OAuth2**: Đặt `GOOGLE_OAUTH_ENABLED=true`, điền `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` và thêm `http://localhost:8080/api/v1/auth/google/callback` vào *Authorized redirect URIs* trên Google Cloud Console.
+- **Google OAuth2**: Đặt `GOOGLE_OAUTH_ENABLED=true`, điền `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` và thêm `http://localhost:8080/api/v1/auth/google/callback` vào _Authorized redirect URIs_ trên Google Cloud Console.
 - **VNPay Sandbox**: Mặc định dùng cổng giả lập nội bộ (`PAYMENT_DEFAULT_PROVIDER=MOCK`). Khi có khóa VNPay Sandbox, đặt `VNPAY_ENABLED=true`, `PAYMENT_DEFAULT_PROVIDER=VNPAY`, `PAYMENT_MOCK_ENABLED=false`.
 - **Cloudflare Tunnel (Tùy chọn mở Internet)**: Điền `CLOUDFLARE_TUNNEL_TOKEN` trong `.env` (chỉ trỏ Public Hostname vào `http://webshop-nginx:80`) và chạy `docker compose --profile tunnel up -d`. Tắt bằng `docker compose --profile tunnel stop webshop-cloudflared`.

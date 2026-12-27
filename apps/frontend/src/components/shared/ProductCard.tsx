@@ -7,95 +7,97 @@ import { formatUsdPrice } from '@webshop/shared-utils';
 import { useCartActions, useWishlistActions } from '../../hooks/use-shop-queries';
 
 export function ProductCard({
-  product,
-  showStockBadge = false,
-  onRemoveWishlist,
+    product,
+    showStockBadge = false,
+    onRemoveWishlist,
 }: {
-  product: ProductDto;
-  showStockBadge?: boolean;
-  onRemoveWishlist?: (productId: number) => void;
+    product: ProductDto;
+    showStockBadge?: boolean;
+    onRemoveWishlist?: (productId: number) => void;
 }) {
-  const { addToCart } = useCartActions();
-  const { isFavorite, toggleFavorite } = useWishlistActions();
+    const { addToCart } = useCartActions();
+    const { isFavorite, toggleFavorite } = useWishlistActions();
 
-  const favorited = onRemoveWishlist ? true : isFavorite(product.id);
-  const inStock = product.available && product.quantity > 0;
+    const favorited = onRemoveWishlist ? true : isFavorite(product.id);
+    const inStock = product.available && product.quantity > 0;
 
-  return (
-    <div className="product-item">
-      <div className="inner-content">
-        <div className="product-thumb">
-          <Link href={`/product/detail/${product.id}`}>
-            <img
-              className="product-item m-auto d-block"
-              src={product.thumbnailUrl}
-              title={product.name}
-              alt={product.name}
-              loading="lazy"
-            />
-          </Link>
-          <div className="product-action">
-            <div className="addto-wrap">
-              <a
-                className={`add-wishlist ${favorited ? 'favorited' : ''}`}
-                href="#wishlist"
-                aria-label={favorited ? 'Remove from favorites' : 'Add to favorites'}
-                data-product-id={product.id}
-                onClick={(e) => {
-                  e.preventDefault();
-                  if (onRemoveWishlist) {
-                    onRemoveWishlist(product.id);
-                  } else {
-                    toggleFavorite(product.id);
-                  }
-                }}
-              >
-                <i
-                  className={`zmdi zmdi-hc-fw icon ${
-                    favorited ? 'zmdi-favorite' : 'zmdi-favorite-outline'
-                  }`}
-                ></i>
-              </a>
-              <a
-                className={`add-cart ${!inStock ? 'disabled' : ''}`}
-                href="#add-to-cart"
-                aria-label={`Add ${product.name} to cart`}
-                onClick={(e) => {
-                  e.preventDefault();
-                  if (inStock) {
-                    addToCart(product.id);
-                  }
-                }}
-              >
-                <i className="zmdi zmdi-shopping-cart-plus icon"></i>
-              </a>
+    return (
+        <div className="product-item">
+            <div className="inner-content">
+                <div className="product-thumb">
+                    <Link href={`/product/detail/${product.id}`}>
+                        <img
+                            className="product-item m-auto d-block"
+                            src={product.thumbnailUrl}
+                            title={product.name}
+                            alt={product.name}
+                            loading="lazy"
+                        />
+                    </Link>
+                    <div className="product-action">
+                        <div className="addto-wrap">
+                            <a
+                                className={`add-wishlist ${favorited ? 'favorited' : ''}`}
+                                href="#wishlist"
+                                aria-label={
+                                    favorited ? 'Remove from favorites' : 'Add to favorites'
+                                }
+                                data-product-id={product.id}
+                                onClick={(e) => {
+                                    e.preventDefault();
+                                    if (onRemoveWishlist) {
+                                        onRemoveWishlist(product.id);
+                                    } else {
+                                        toggleFavorite(product.id);
+                                    }
+                                }}
+                            >
+                                <i
+                                    className={`zmdi zmdi-hc-fw icon ${
+                                        favorited ? 'zmdi-favorite' : 'zmdi-favorite-outline'
+                                    }`}
+                                ></i>
+                            </a>
+                            <a
+                                className={`add-cart ${!inStock ? 'disabled' : ''}`}
+                                href="#add-to-cart"
+                                aria-label={`Add ${product.name} to cart`}
+                                onClick={(e) => {
+                                    e.preventDefault();
+                                    if (inStock) {
+                                        addToCart(product.id);
+                                    }
+                                }}
+                            >
+                                <i className="zmdi zmdi-shopping-cart-plus icon"></i>
+                            </a>
+                        </div>
+                    </div>
+                </div>
+                <div className="product-desc">
+                    <div className="product-info">
+                        <h4 className="title">
+                            <Link href={`/product/detail/${product.id}`}>{product.name}</Link>
+                        </h4>
+                        <div className="prices">
+                            <span className="price">{formatUsdPrice(product.price)}</span>
+                        </div>
+                        {showStockBadge && (
+                            <div className="stock-status">
+                                {inStock ? (
+                                    <span className="stock-label in-stock">
+                                        <i className="zmdi zmdi-check"></i> Còn hàng
+                                    </span>
+                                ) : (
+                                    <span className="stock-label out-of-stock">
+                                        <i className="zmdi zmdi-close"></i> Hết hàng
+                                    </span>
+                                )}
+                            </div>
+                        )}
+                    </div>
+                </div>
             </div>
-          </div>
         </div>
-        <div className="product-desc">
-          <div className="product-info">
-            <h4 className="title">
-              <Link href={`/product/detail/${product.id}`}>{product.name}</Link>
-            </h4>
-            <div className="prices">
-              <span className="price">{formatUsdPrice(product.price)}</span>
-            </div>
-            {showStockBadge && (
-              <div className="stock-status">
-                {inStock ? (
-                  <span className="stock-label in-stock">
-                    <i className="zmdi zmdi-check"></i> Còn hàng
-                  </span>
-                ) : (
-                  <span className="stock-label out-of-stock">
-                    <i className="zmdi zmdi-close"></i> Hết hàng
-                  </span>
-                )}
-              </div>
-            )}
-          </div>
-        </div>
-      </div>
-    </div>
-  );
+    );
 }

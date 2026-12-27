@@ -27,46 +27,46 @@ import { DashboardModule } from './modules/dashboard/dashboard.module';
 import { HealthModule } from './modules/health/health.module';
 
 @Module({
-  imports: [
-    ConfigModule.forRoot({
-      isGlobal: true,
-      envFilePath: ['../../.env', '.env'],
-    }),
-    EventEmitterModule.forRoot(),
-    ScheduleModule.forRoot(),
-    PrismaModule,
-    RedisModule,
-    StorageModule,
-    AuditLogsModule,
-    NotificationsModule,
-    AuthModule,
-    UsersModule,
-    RolesModule,
-    PermissionsModule,
-    MediaModule,
-    CategoriesModule,
-    ProductsModule,
-    CartModule,
-    WishlistModule,
-    InventoryModule,
-    PaymentsModule,
-    OrdersModule,
-    DashboardModule,
-    HealthModule,
-  ],
-  providers: [
-    {
-      provide: APP_FILTER,
-      useClass: AllExceptionsFilter,
-    },
-    {
-      provide: APP_INTERCEPTOR,
-      useClass: ResponseTransformInterceptor,
-    },
-  ],
+    imports: [
+        ConfigModule.forRoot({
+            isGlobal: true,
+            envFilePath: ['../../.env', '.env'],
+        }),
+        EventEmitterModule.forRoot(),
+        ScheduleModule.forRoot(),
+        PrismaModule,
+        RedisModule,
+        StorageModule,
+        AuditLogsModule,
+        NotificationsModule,
+        AuthModule,
+        UsersModule,
+        RolesModule,
+        PermissionsModule,
+        MediaModule,
+        CategoriesModule,
+        ProductsModule,
+        CartModule,
+        WishlistModule,
+        InventoryModule,
+        PaymentsModule,
+        OrdersModule,
+        DashboardModule,
+        HealthModule,
+    ],
+    providers: [
+        {
+            provide: APP_FILTER,
+            useClass: AllExceptionsFilter,
+        },
+        {
+            provide: APP_INTERCEPTOR,
+            useClass: ResponseTransformInterceptor,
+        },
+    ],
 })
 export class AppModule implements NestModule {
-  configure(consumer: MiddlewareConsumer): void {
-    consumer.apply(RequestIdMiddleware).forRoutes('*');
-  }
+    configure(consumer: MiddlewareConsumer): void {
+        consumer.apply(RequestIdMiddleware).forRoutes('*');
+    }
 }

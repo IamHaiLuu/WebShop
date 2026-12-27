@@ -5,46 +5,49 @@ import { z } from 'zod';
 // ============================================================================
 
 export enum RoleCode {
-  ADMIN = 'ADMIN',
-  STAFF = 'STAFF',
-  CUSTOMER = 'CUSTOMER',
+    ADMIN = 'ADMIN',
+    STAFF = 'STAFF',
+    CUSTOMER = 'CUSTOMER',
 }
 
 export const LEGACY_ROLE_MAP: Record<string, RoleCode> = {
-  DIRE: RoleCode.ADMIN,
-  STAF: RoleCode.STAFF,
-  CUST: RoleCode.CUSTOMER,
-  ADMIN: RoleCode.ADMIN,
-  STAFF: RoleCode.STAFF,
-  CUSTOMER: RoleCode.CUSTOMER,
+    DIRE: RoleCode.ADMIN,
+    STAF: RoleCode.STAFF,
+    CUST: RoleCode.CUSTOMER,
+    ADMIN: RoleCode.ADMIN,
+    STAFF: RoleCode.STAFF,
+    CUSTOMER: RoleCode.CUSTOMER,
 };
 
-export const ROLE_LEGACY_DISPLAY_MAP: Record<RoleCode, { legacyCode: string; displayName: string }> = {
-  [RoleCode.ADMIN]: { legacyCode: 'DIRE', displayName: 'Directors' },
-  [RoleCode.STAFF]: { legacyCode: 'STAF', displayName: 'Staffs' },
-  [RoleCode.CUSTOMER]: { legacyCode: 'CUST', displayName: 'Customers' },
+export const ROLE_LEGACY_DISPLAY_MAP: Record<
+    RoleCode,
+    { legacyCode: string; displayName: string }
+> = {
+    [RoleCode.ADMIN]: { legacyCode: 'DIRE', displayName: 'Directors' },
+    [RoleCode.STAFF]: { legacyCode: 'STAF', displayName: 'Staffs' },
+    [RoleCode.CUSTOMER]: { legacyCode: 'CUST', displayName: 'Customers' },
 };
 
 export enum OrderStatus {
-  PENDING = 'PENDING',
-  CONFIRMED = 'CONFIRMED',
-  PROCESSING = 'PROCESSING',
-  COMPLETED = 'COMPLETED',
-  CANCELLED = 'CANCELLED',
+    PENDING = 'PENDING',
+    CONFIRMED = 'CONFIRMED',
+    PROCESSING = 'PROCESSING',
+    COMPLETED = 'COMPLETED',
+    CANCELLED = 'CANCELLED',
 }
 
 export enum PaymentStatus {
-  PENDING = 'PENDING',
-  PAID = 'PAID',
-  FAILED = 'FAILED',
-  CANCELLED = 'CANCELLED',
-  REFUNDED = 'REFUNDED',
+    PENDING = 'PENDING',
+    PAID = 'PAID',
+    FAILED = 'FAILED',
+    CANCELLED = 'CANCELLED',
+    REFUNDED = 'REFUNDED',
 }
 
 export enum PaymentProviderCode {
-  VNPAY = 'VNPAY',
-  MOCK = 'MOCK',
-  COD = 'COD',
+    VNPAY = 'VNPAY',
+    MOCK = 'MOCK',
+    COD = 'COD',
 }
 
 // ============================================================================
@@ -52,27 +55,27 @@ export enum PaymentProviderCode {
 // ============================================================================
 
 export interface ApiSuccessResponse<T> {
-  success: true;
-  data: T;
-  requestId?: string;
+    success: true;
+    data: T;
+    requestId?: string;
 }
 
 export interface PaginatedData<T> {
-  items: T[];
-  page: number;
-  limit: number;
-  totalItems: number;
-  totalPages: number;
+    items: T[];
+    page: number;
+    limit: number;
+    totalItems: number;
+    totalPages: number;
 }
 
 export interface ApiErrorResponse {
-  success: false;
-  statusCode: number;
-  error: string;
-  message: string | string[];
-  requestId?: string;
-  timestamp: string;
-  path: string;
+    success: false;
+    statusCode: number;
+    error: string;
+    message: string | string[];
+    requestId?: string;
+    timestamp: string;
+    path: string;
 }
 
 // ============================================================================
@@ -80,45 +83,45 @@ export interface ApiErrorResponse {
 // ============================================================================
 
 export interface RoleDto {
-  id: string;
-  code: RoleCode;
-  legacyCode: string;
-  name: string;
-  description: string | null;
+    id: string;
+    code: RoleCode;
+    legacyCode: string;
+    name: string;
+    description: string | null;
 }
 
 export interface UserDto {
-  id: number;
-  username: string;
-  fullname: string;
-  email: string;
-  avatarUrl: string;
-  avatarMediaId: string | null;
-  isActive: boolean;
-  requiresPasswordReset: boolean;
-  roles: RoleCode[];
-  createdAt: string;
-  updatedAt: string;
+    id: number;
+    username: string;
+    fullname: string;
+    email: string;
+    avatarUrl: string;
+    avatarMediaId: string | null;
+    isActive: boolean;
+    requiresPasswordReset: boolean;
+    roles: RoleCode[];
+    createdAt: string;
+    updatedAt: string;
 }
 
 export interface AuthSessionDto {
-  authenticated: boolean;
-  user: UserDto | null;
-  csrfToken: string;
-  oauthGoogleEnabled: boolean;
-  paymentProviders: {
-    defaultProvider: PaymentProviderCode;
-    vnpayEnabled: boolean;
-    mockEnabled: boolean;
-  };
+    authenticated: boolean;
+    user: UserDto | null;
+    csrfToken: string;
+    oauthGoogleEnabled: boolean;
+    paymentProviders: {
+        defaultProvider: PaymentProviderCode;
+        vnpayEnabled: boolean;
+        mockEnabled: boolean;
+    };
 }
 
 export interface UserAuthorityEntryDto {
-  id: string;
-  userId: number;
-  username: string;
-  roleCode: RoleCode;
-  legacyRoleCode: string;
+    id: string;
+    userId: number;
+    username: string;
+    roleCode: RoleCode;
+    legacyRoleCode: string;
 }
 
 // ============================================================================
@@ -126,61 +129,61 @@ export interface UserAuthorityEntryDto {
 // ============================================================================
 
 export interface CategoryDto {
-  id: string;
-  name: string;
-  note: string;
-  description: string;
-  productCount?: number;
-  createdAt: string;
-  updatedAt: string;
-}
-
-export interface MediaVariantUrlsDto {
-  thumbnail: string;
-  detail: string;
-  avatar?: string;
-  original?: string;
-}
-
-export interface MediaDto {
-  id: string;
-  purpose: 'PRODUCT' | 'CATEGORY' | 'AVATAR' | 'DOCUMENT';
-  originalFilename: string;
-  mimeType: string;
-  size: number;
-  width: number | null;
-  height: number | null;
-  checksum: string;
-  url: string;
-  variants: MediaVariantUrlsDto;
-  createdAt: string;
-}
-
-export interface ProductDto {
-  id: number;
-  name: string;
-  price: string;
-  priceNumber: number;
-  currency: string;
-  quantity: number;
-  available: boolean;
-  imageUrl: string;
-  thumbnailUrl: string;
-  primaryMediaId: string | null;
-  categoryId: string;
-  category: {
     id: string;
     name: string;
     note: string;
     description: string;
-  };
-  createDate: string;
-  createdAt: string;
-  updatedAt: string;
+    productCount?: number;
+    createdAt: string;
+    updatedAt: string;
+}
+
+export interface MediaVariantUrlsDto {
+    thumbnail: string;
+    detail: string;
+    avatar?: string;
+    original?: string;
+}
+
+export interface MediaDto {
+    id: string;
+    purpose: 'PRODUCT' | 'CATEGORY' | 'AVATAR' | 'DOCUMENT';
+    originalFilename: string;
+    mimeType: string;
+    size: number;
+    width: number | null;
+    height: number | null;
+    checksum: string;
+    url: string;
+    variants: MediaVariantUrlsDto;
+    createdAt: string;
+}
+
+export interface ProductDto {
+    id: number;
+    name: string;
+    price: string;
+    priceNumber: number;
+    currency: string;
+    quantity: number;
+    available: boolean;
+    imageUrl: string;
+    thumbnailUrl: string;
+    primaryMediaId: string | null;
+    categoryId: string;
+    category: {
+        id: string;
+        name: string;
+        note: string;
+        description: string;
+    };
+    createDate: string;
+    createdAt: string;
+    updatedAt: string;
 }
 
 export interface ProductDetailDto extends ProductDto {
-  relatedProducts: ProductDto[];
+    relatedProducts: ProductDto[];
 }
 
 // ============================================================================
@@ -188,37 +191,37 @@ export interface ProductDetailDto extends ProductDto {
 // ============================================================================
 
 export interface CartItemDto {
-  productId: number;
-  quantity: number;
-  unitPrice: string;
-  unitPriceNumber: number;
-  subtotal: string;
-  subtotalNumber: number;
-  addedAt: string;
-  product: {
-    id: number;
-    name: string;
-    imageUrl: string;
-    thumbnailUrl: string;
-    price: string;
-    priceNumber: number;
+    productId: number;
     quantity: number;
-    available: boolean;
-  };
+    unitPrice: string;
+    unitPriceNumber: number;
+    subtotal: string;
+    subtotalNumber: number;
+    addedAt: string;
+    product: {
+        id: number;
+        name: string;
+        imageUrl: string;
+        thumbnailUrl: string;
+        price: string;
+        priceNumber: number;
+        quantity: number;
+        available: boolean;
+    };
 }
 
 export interface CartDto {
-  items: CartItemDto[];
-  totalQuantity: number;
-  totalAmount: string;
-  totalAmountNumber: number;
-  currency: string;
+    items: CartItemDto[];
+    totalQuantity: number;
+    totalAmount: string;
+    totalAmountNumber: number;
+    currency: string;
 }
 
 export interface WishlistDto {
-  items: ProductDto[];
-  productIds: number[];
-  count: number;
+    items: ProductDto[];
+    productIds: number[];
+    count: number;
 }
 
 // ============================================================================
@@ -226,81 +229,81 @@ export interface WishlistDto {
 // ============================================================================
 
 export interface OrderItemDto {
-  id: string;
-  productId: number | null;
-  productNameSnapshot: string;
-  productImageSnapshot: string;
-  unitPrice: string;
-  unitPriceNumber: number;
-  quantity: number;
-  lineTotal: string;
-  lineTotalNumber: number;
+    id: string;
+    productId: number | null;
+    productNameSnapshot: string;
+    productImageSnapshot: string;
+    unitPrice: string;
+    unitPriceNumber: number;
+    quantity: number;
+    lineTotal: string;
+    lineTotalNumber: number;
 }
 
 export interface PaymentDto {
-  id: string;
-  provider: PaymentProviderCode;
-  status: PaymentStatus;
-  transactionRef: string;
-  externalTransactionId: string | null;
-  amountUsd: string;
-  exchangeRateUsdToVnd: number | null;
-  amountVnd: string | null;
-  responseCode: string | null;
-  paidAt: string | null;
-  createdAt: string;
+    id: string;
+    provider: PaymentProviderCode;
+    status: PaymentStatus;
+    transactionRef: string;
+    externalTransactionId: string | null;
+    amountUsd: string;
+    exchangeRateUsdToVnd: number | null;
+    amountVnd: string | null;
+    responseCode: string | null;
+    paidAt: string | null;
+    createdAt: string;
 }
 
 export interface OrderDto {
-  id: number;
-  orderCode: string;
-  userId: number;
-  username: string;
-  customerFullname: string;
-  customerEmail: string;
-  address: string;
-  country: string | null;
-  postalCode: string | null;
-  orderStatus: OrderStatus;
-  paymentStatus: PaymentStatus;
-  currency: string;
-  totalAmount: string;
-  totalAmountNumber: number;
-  vnpayTransactionId: string | null;
-  createDate: string;
-  createdAt: string;
-  items: OrderItemDto[];
-  payments?: PaymentDto[];
+    id: number;
+    orderCode: string;
+    userId: number;
+    username: string;
+    customerFullname: string;
+    customerEmail: string;
+    address: string;
+    country: string | null;
+    postalCode: string | null;
+    orderStatus: OrderStatus;
+    paymentStatus: PaymentStatus;
+    currency: string;
+    totalAmount: string;
+    totalAmountNumber: number;
+    vnpayTransactionId: string | null;
+    createDate: string;
+    createdAt: string;
+    items: OrderItemDto[];
+    payments?: PaymentDto[];
 }
 
 export interface CheckoutResultDto {
-  order: OrderDto;
-  paymentId: string;
-  provider: PaymentProviderCode;
-  paymentUrl: string;
+    order: OrderDto;
+    paymentId: string;
+    provider: PaymentProviderCode;
+    paymentUrl: string;
 }
 
 export interface DashboardActivityItemDto {
-  id: string;
-  dateLabel: string;
-  action: string;
-  summary: string;
-  actorUsername: string | null;
-  createdAt: string;
+    id: string;
+    dateLabel: string;
+    action: string;
+    summary: string;
+    actorUsername: string | null;
+    createdAt: string;
 }
 
 export interface DashboardSummaryDto {
-  productCount: number;
-  categoryCount: number;
-  customerCount: number;
-  paidOrderCount: number;
-  totalOrderCount: number;
-  revenueUsd: string;
-  revenueUsdNumber: number;
-  revenueFormatted: string;
-  latestCustomer: UserDto | null;
-  recentActivities: DashboardActivityItemDto[];
-  revenueByDay: Array<{ date: string; revenue: number; orders: number }>;
+    productCount: number;
+    categoryCount: number;
+    customerCount: number;
+    paidOrderCount: number;
+    totalOrderCount: number;
+    revenueUsd: string;
+    revenueUsdNumber: number;
+    revenueFormatted: string;
+    latestCustomer: UserDto | null;
+    recentActivities: DashboardActivityItemDto[];
+    revenueByDay: Array<{ date: string; revenue: number; orders: number }>;
 }
 
 // ============================================================================
@@ -308,77 +311,77 @@ export interface DashboardSummaryDto {
 // ============================================================================
 
 export const loginSchema = z.object({
-  username: z.string().trim().min(1, 'Vui lòng nhập tên đăng nhập').max(100),
-  password: z.string().min(1, 'Vui lòng nhập mật khẩu').max(255),
-  rememberMe: z.boolean(),
+    username: z.string().trim().min(1, 'Vui lòng nhập tên đăng nhập').max(100),
+    password: z.string().min(1, 'Vui lòng nhập mật khẩu').max(255),
+    rememberMe: z.boolean(),
 });
 
 export const registerSchema = z.object({
-  username: z
-    .string()
-    .trim()
-    .min(3, 'Tên đăng nhập phải từ 3 đến 50 ký tự')
-    .max(50)
-    .regex(/^[a-zA-Z0-9._@-]+$/, 'Tên đăng nhập chỉ chứa chữ, số và ký tự . _ @ -'),
-  password: z.string().min(6, 'Mật khẩu phải từ 6 đến 128 ký tự').max(128),
-  fullname: z.string().trim().min(1, 'Họ tên không được để trống').max(100),
-  email: z.string().trim().email('Email không đúng định dạng').max(150),
+    username: z
+        .string()
+        .trim()
+        .min(3, 'Tên đăng nhập phải từ 3 đến 50 ký tự')
+        .max(50)
+        .regex(/^[a-zA-Z0-9._@-]+$/, 'Tên đăng nhập chỉ chứa chữ, số và ký tự . _ @ -'),
+    password: z.string().min(6, 'Mật khẩu phải từ 6 đến 128 ký tự').max(128),
+    fullname: z.string().trim().min(1, 'Họ tên không được để trống').max(100),
+    email: z.string().trim().email('Email không đúng định dạng').max(150),
 });
 
 export const forgotPasswordSchema = z.object({
-  email: z.string().trim().email('Email không đúng định dạng').max(150),
+    email: z.string().trim().email('Email không đúng định dạng').max(150),
 });
 
 export const resetPasswordSchema = z
-  .object({
-    token: z.string().trim().min(10, 'Token không hợp lệ'),
-    password: z.string().min(6, 'Mật khẩu mới phải từ 6 ký tự').max(128),
-    confirmPassword: z.string().min(6, 'Vui lòng xác nhận mật khẩu'),
-  })
-  .refine((val) => val.password === val.confirmPassword, {
-    message: 'Mật khẩu xác nhận không khớp!',
-    path: ['confirmPassword'],
-  });
+    .object({
+        token: z.string().trim().min(10, 'Token không hợp lệ'),
+        password: z.string().min(6, 'Mật khẩu mới phải từ 6 ký tự').max(128),
+        confirmPassword: z.string().min(6, 'Vui lòng xác nhận mật khẩu'),
+    })
+    .refine((val) => val.password === val.confirmPassword, {
+        message: 'Mật khẩu xác nhận không khớp!',
+        path: ['confirmPassword'],
+    });
 
 export const changePasswordSchema = z
-  .object({
-    currentPassword: z.string().min(1, 'Vui lòng nhập mật khẩu hiện tại'),
-    newPassword: z.string().min(6, 'Mật khẩu mới phải từ 6 ký tự').max(128),
-    confirmPassword: z.string().min(6, 'Vui lòng xác nhận mật khẩu mới'),
-  })
-  .refine((val) => val.newPassword === val.confirmPassword, {
-    message: 'Mật khẩu xác nhận không khớp!',
-    path: ['confirmPassword'],
-  });
+    .object({
+        currentPassword: z.string().min(1, 'Vui lòng nhập mật khẩu hiện tại'),
+        newPassword: z.string().min(6, 'Mật khẩu mới phải từ 6 ký tự').max(128),
+        confirmPassword: z.string().min(6, 'Vui lòng xác nhận mật khẩu mới'),
+    })
+    .refine((val) => val.newPassword === val.confirmPassword, {
+        message: 'Mật khẩu xác nhận không khớp!',
+        path: ['confirmPassword'],
+    });
 
 export const checkoutSchema = z.object({
-  address: z.string().trim().min(3, 'Vui lòng nhập địa chỉ giao hàng').max(255),
-  country: z.string().trim().max(80).optional().default('Vietnam'),
-  postalCode: z.string().trim().max(30).optional().default(''),
-  provider: z.nativeEnum(PaymentProviderCode).optional(),
+    address: z.string().trim().min(3, 'Vui lòng nhập địa chỉ giao hàng').max(255),
+    country: z.string().trim().max(80).optional().default('Vietnam'),
+    postalCode: z.string().trim().max(30).optional().default(''),
+    provider: z.nativeEnum(PaymentProviderCode).optional(),
 });
 
 export const categoryFormSchema = z.object({
-  id: z.string().trim().max(10).optional().or(z.literal('')),
-  name: z.string().trim().min(1, 'Tên danh mục không được để trống').max(100),
-  note: z.string().trim().max(255).default(''),
-  description: z.string().trim().max(500).default(''),
+    id: z.string().trim().max(10).optional().or(z.literal('')),
+    name: z.string().trim().min(1, 'Tên danh mục không được để trống').max(100),
+    note: z.string().trim().max(255).default(''),
+    description: z.string().trim().max(500).default(''),
 });
 
 export const productFormSchema = z.object({
-  name: z.string().trim().min(1, 'Tên sản phẩm không được để trống').max(150),
-  price: z.coerce.number().min(0, 'Giá sản phẩm không được âm').max(9999999),
-  quantity: z.coerce.number().int().min(0, 'Số lượng không được âm').max(1000000),
-  categoryId: z.string().trim().min(1, 'Vui lòng chọn danh mục'),
-  available: z.boolean().default(true),
-  createDate: z.string().optional(),
-  primaryMediaId: z.string().nullable().optional(),
-  imageUrl: z.string().optional(),
+    name: z.string().trim().min(1, 'Tên sản phẩm không được để trống').max(150),
+    price: z.coerce.number().min(0, 'Giá sản phẩm không được âm').max(9999999),
+    quantity: z.coerce.number().int().min(0, 'Số lượng không được âm').max(1000000),
+    categoryId: z.string().trim().min(1, 'Vui lòng chọn danh mục'),
+    available: z.boolean().default(true),
+    createDate: z.string().optional(),
+    primaryMediaId: z.string().nullable().optional(),
+    imageUrl: z.string().optional(),
 });
 
 export const contactFormSchema = z.object({
-  name: z.string().trim().min(1, 'Vui lòng nhập tên của bạn').max(100),
-  email: z.string().trim().email('Email không đúng định dạng').max(150),
-  phone: z.string().trim().max(30),
-  message: z.string().trim().min(3, 'Vui lòng nhập nội dung tin nhắn').max(2000),
+    name: z.string().trim().min(1, 'Vui lòng nhập tên của bạn').max(100),
+    email: z.string().trim().email('Email không đúng định dạng').max(150),
+    phone: z.string().trim().max(30),
+    message: z.string().trim().min(3, 'Vui lòng nhập nội dung tin nhắn').max(2000),
 });

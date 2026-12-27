@@ -9,25 +9,25 @@ import { AuthController } from './presentation/auth.controller';
 
 @Global()
 @Module({
-  controllers: [AuthController],
-  providers: [
-    PasswordHasherService,
-    SessionService,
-    RateLimitService,
-    AuthService,
-    {
-      provide: APP_GUARD,
-      useClass: SessionAuthGuard,
-    },
-    {
-      provide: APP_GUARD,
-      useClass: RolesGuard,
-    },
-    {
-      provide: APP_GUARD,
-      useClass: CsrfGuard,
-    },
-  ],
-  exports: [PasswordHasherService, SessionService, RateLimitService, AuthService],
+    controllers: [AuthController],
+    providers: [
+        PasswordHasherService,
+        SessionService,
+        RateLimitService,
+        AuthService,
+        {
+            provide: APP_GUARD,
+            useClass: SessionAuthGuard,
+        },
+        {
+            provide: APP_GUARD,
+            useClass: RolesGuard,
+        },
+        {
+            provide: APP_GUARD,
+            useClass: CsrfGuard,
+        },
+    ],
+    exports: [PasswordHasherService, SessionService, RateLimitService, AuthService],
 })
 export class AuthModule {}

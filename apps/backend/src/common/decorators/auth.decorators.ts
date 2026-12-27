@@ -15,23 +15,23 @@ export const RAW_RESPONSE_KEY = 'rawResponse';
 export const RawResponse = () => SetMetadata(RAW_RESPONSE_KEY, true);
 
 export interface AuthenticatedSessionUser {
-  sessionId: string;
-  userId: number;
-  username: string;
-  email: string;
-  fullname: string;
-  roles: RoleCode[];
-  csrfToken: string;
+    sessionId: string;
+    userId: number;
+    username: string;
+    email: string;
+    fullname: string;
+    roles: RoleCode[];
+    csrfToken: string;
 }
 
 export interface RequestWithAuth extends Request {
-  requestId?: string;
-  sessionUser?: AuthenticatedSessionUser;
+    requestId?: string;
+    sessionUser?: AuthenticatedSessionUser;
 }
 
 export const CurrentUser = createParamDecorator(
-  (_data: unknown, ctx: ExecutionContext): AuthenticatedSessionUser | undefined => {
-    const request = ctx.switchToHttp().getRequest<RequestWithAuth>();
-    return request.sessionUser;
-  },
+    (_data: unknown, ctx: ExecutionContext): AuthenticatedSessionUser | undefined => {
+        const request = ctx.switchToHttp().getRequest<RequestWithAuth>();
+        return request.sessionUser;
+    },
 );

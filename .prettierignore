@@ -1,0 +1,15 @@
+node_modules/
+dist/
+build/
+.next/
+coverage/
+backups/
+logs/
+pnpm-lock.yaml
+*.tsbuildinfo
+.env
+.env.*
+!.env.example
+apps/frontend/public/assets/
+apps/frontend/public/assetss/
+apps/backend/prisma/migrations/

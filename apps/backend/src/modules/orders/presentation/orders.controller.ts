@@ -1,21 +1,21 @@
 import {
-  Body,
-  Controller,
-  Get,
-  Param,
-  ParseIntPipe,
-  Patch,
-  Post,
-  Query,
-  Req,
+    Body,
+    Controller,
+    Get,
+    Param,
+    ParseIntPipe,
+    Patch,
+    Post,
+    Query,
+    Req,
 } from '@nestjs/common';
 import { ApiOperation, ApiTags } from '@nestjs/swagger';
 import { OrderStatus, PaymentStatus, RoleCode } from '@webshop/contracts';
 import {
-  type AuthenticatedSessionUser,
-  CurrentUser,
-  type RequestWithAuth,
-  Roles,
+    type AuthenticatedSessionUser,
+    CurrentUser,
+    type RequestWithAuth,
+    Roles,
 } from '../../../common/decorators/auth.decorators';
 import { CreateCheckoutDto, UpdateOrderStatusDto } from '../application/dto/orders.dto';
 import { OrdersService } from '../application/services/orders.service';
@@ -23,59 +23,62 @@ import { OrdersService } from '../application/services/orders.service';
 @ApiTags('Orders')
 @Controller('orders')
 export class OrdersController {
-  constructor(private readonly ordersService: OrdersService) {}
+    constructor(private readonly ordersService: OrdersService) {}
 
-  @Post('checkout')
-  @ApiOperation({ summary: 'Atomically create PENDING order from server cart, reserve stock, and initiate payment' })
-  async checkout(
-    @CurrentUser() user: AuthenticatedSessionUser,
-    @Body() dto: CreateCheckoutDto,
-    @Req() req: RequestWithAuth,
-  ) {
-    return this.ordersService.checkout(user, dto, req.ip || '127.0.0.1');
-  }
+    @Post('checkout')
+    @ApiOperation({
+        summary:
+            'Atomically create PENDING order from server cart, reserve stock, and initiate payment',
+    })
+    async checkout(
+        @CurrentUser() user: AuthenticatedSessionUser,
+        @Body() dto: CreateCheckoutDto,
+        @Req() req: RequestWithAuth,
+    ) {
+        return this.ordersService.checkout(user, dto, req.ip || '127.0.0.1');
+    }
 
-  @Get('my')
-  @ApiOperation({ summary: 'List authenticated customer order history' })
-  async getMyOrders(@CurrentUser() user: AuthenticatedSessionUser) {
-    return this.ordersService.getMyOrders(user.userId);
-  }
+    @Get('my')
+    @ApiOperation({ summary: 'List authenticated customer order history' })
+    async getMyOrders(@CurrentUser() user: AuthenticatedSessionUser) {
+        return this.ordersService.getMyOrders(user.userId);
+    }
 
-  @Roles(RoleCode.ADMIN, RoleCode.STAFF)
-  @Get()
-  @ApiOperation({ summary: 'List all orders with filtering (Admin & Staff only)' })
-  async listAll(
-    @Query('page') page?: string,
-    @Query('limit') limit?: string,
-    @Query('paymentStatus') paymentStatus?: PaymentStatus,
-    @Query('orderStatus') orderStatus?: OrderStatus,
-  ) {
-    return this.ordersService.listAllOrders({
-      page: page ? Number(page) : 1,
-      limit: limit ? Number(limit) : 20,
-      paymentStatus,
-      orderStatus,
-    });
-  }
+    @Roles(RoleCode.ADMIN, RoleCode.STAFF)
+    @Get()
+    @ApiOperation({ summary: 'List all orders with filtering (Admin & Staff only)' })
+    async listAll(
+        @Query('page') page?: string,
+        @Query('limit') limit?: string,
+        @Query('paymentStatus') paymentStatus?: PaymentStatus,
+        @Query('orderStatus') orderStatus?: OrderStatus,
+    ) {
+        return this.ordersService.listAllOrders({
+            page: page ? Number(page) : 1,
+            limit: limit ? Number(limit) : 20,
+            paymentStatus,
+            orderStatus,
+        });
+    }
 
-  @Get(':id')
-  @ApiOperation({ summary: 'Get order detail by ID (enforces resource ownership check)' })
-  async getOne(
-    @Param('id', ParseIntPipe) id: number,
-    @CurrentUser() user: AuthenticatedSessionUser,
-  ) {
-    return this.ordersService.getOrderById(id, user);
-  }
+    @Get(':id')
+    @ApiOperation({ summary: 'Get order detail by ID (enforces resource ownership check)' })
+    async getOne(
+        @Param('id', ParseIntPipe) id: number,
+        @CurrentUser() user: AuthenticatedSessionUser,
+    ) {
+        return this.ordersService.getOrderById(id, user);
+    }
 
-  @Roles(RoleCode.ADMIN, RoleCode.STAFF)
-  @Patch(':id/status')
-  @ApiOperation({ summary: 'Update order workflow status (Admin & Staff only)' })
-  async updateStatus(
-    @Param('id', ParseIntPipe) id: number,
-    @Body() dto: UpdateOrderStatusDto,
-    @CurrentUser() actor: AuthenticatedSessionUser,
-    @Req() req: RequestWithAuth,
-  ) {
-    return this.ordersService.updateStatusByStaff(id, dto.orderStatus, actor, req.ip);
-  }
+    @Roles(RoleCode.ADMIN, RoleCode.STAFF)
+    @Patch(':id/status')
+    @ApiOperation({ summary: 'Update order workflow status (Admin & Staff only)' })
+    async updateStatus(
+        @Param('id', ParseIntPipe) id: number,
+        @Body() dto: UpdateOrderStatusDto,
+        @CurrentUser() actor: AuthenticatedSessionUser,
+        @Req() req: RequestWithAuth,
+    ) {
+        return this.ordersService.updateStatusByStaff(id, dto.orderStatus, actor, req.ip);
+    }
 }

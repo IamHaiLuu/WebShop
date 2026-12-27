@@ -16,12 +16,12 @@
 # ==============================================================================
 
 ingress:
-  # Toàn bộ lưu lượng HTTP từ domain công khai đi qua Nginx Reverse Proxy nội bộ
-  - hostname: shop.example.com
-    service: http://webshop-nginx:80
-    originRequest:
-      connectTimeout: 10s
-      noTLSVerify: false
+    # Toàn bộ lưu lượng HTTP từ domain công khai đi qua Nginx Reverse Proxy nội bộ
+    - hostname: shop.example.com
+      service: http://webshop-nginx:80
+      originRequest:
+          connectTimeout: 10s
+          noTLSVerify: false
 
-  # Quy tắc bắt buộc cuối cùng từ chối mọi hostname chưa khai báo
-  - service: http_status:404
+    # Quy tắc bắt buộc cuối cùng từ chối mọi hostname chưa khai báo
+    - service: http_status:404

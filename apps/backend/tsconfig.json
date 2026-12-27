@@ -1,15 +1,15 @@
 {
-  "extends": "../../packages/config/tsconfig.node.json",
-  "compilerOptions": {
-    "outDir": "./dist",
-    "emitDecoratorMetadata": true,
-    "experimentalDecorators": true,
-    "incremental": true,
-    "strictPropertyInitialization": false,
-    "paths": {
-      "@/*": ["./src/*"]
-    }
-  },
-  "include": ["src/**/*.ts", "prisma/**/*.ts"],
-  "exclude": ["node_modules", "dist"]
+    "extends": "../../packages/config/tsconfig.node.json",
+    "compilerOptions": {
+        "outDir": "./dist",
+        "emitDecoratorMetadata": true,
+        "experimentalDecorators": true,
+        "incremental": true,
+        "strictPropertyInitialization": false,
+        "paths": {
+            "@/*": ["./src/*"]
+        }
+    },
+    "include": ["src/**/*.ts", "prisma/**/*.ts"],
+    "exclude": ["node_modules", "dist"]
 }

@@ -1,83 +1,85 @@
 import {
-  DashboardSummaryDto,
-  OrderDto,
-  OrderStatus,
-  PaginatedData,
-  RoleCode,
-  RoleDto,
-  UserAuthorityEntryDto,
-  UserDto,
+    DashboardSummaryDto,
+    OrderDto,
+    OrderStatus,
+    PaginatedData,
+    RoleCode,
+    RoleDto,
+    UserAuthorityEntryDto,
+    UserDto,
 } from '@webshop/contracts';
 import { apiFetch } from '../lib/api-client';
 
 export const adminApi = {
-  getDashboardSummary: () =>
-    apiFetch<DashboardSummaryDto>('/dashboard/summary', { cache: 'no-store' }),
+    getDashboardSummary: () =>
+        apiFetch<DashboardSummaryDto>('/dashboard/summary', { cache: 'no-store' }),
 
-  getUsers: (params: { page?: number; limit?: number; search?: string } = {}) => {
-    const qs = new URLSearchParams();
-    if (params.page) qs.set('page', String(params.page));
-    if (params.limit) qs.set('limit', String(params.limit));
-    if (params.search) qs.set('search', params.search);
-    const q = qs.toString();
-    return apiFetch<PaginatedData<UserDto>>(`/users${q ? `?${q}` : ''}`, { cache: 'no-store' });
-  },
-
-  createUser: (payload: {
-    username: string;
-    password: string;
-    fullname: string;
-    email: string;
-    avatarMediaId?: string | null;
-  }) =>
-    apiFetch<UserDto>('/users', {
-      method: 'POST',
-      body: payload,
-    }),
-
-  updateUser: (
-    id: number,
-    payload: {
-      username?: string;
-      password?: string;
-      fullname?: string;
-      email?: string;
-      avatarMediaId?: string | null;
-      isActive?: boolean;
+    getUsers: (params: { page?: number; limit?: number; search?: string } = {}) => {
+        const qs = new URLSearchParams();
+        if (params.page) qs.set('page', String(params.page));
+        if (params.limit) qs.set('limit', String(params.limit));
+        if (params.search) qs.set('search', params.search);
+        const q = qs.toString();
+        return apiFetch<PaginatedData<UserDto>>(`/users${q ? `?${q}` : ''}`, { cache: 'no-store' });
     },
-  ) =>
-    apiFetch<UserDto>(`/users/${id}`, {
-      method: 'PATCH',
-      body: payload,
-    }),
 
-  deleteUser: (id: number) =>
-    apiFetch<{ deleted: boolean }>(`/users/${id}`, {
-      method: 'DELETE',
-    }),
+    createUser: (payload: {
+        username: string;
+        password: string;
+        fullname: string;
+        email: string;
+        avatarMediaId?: string | null;
+    }) =>
+        apiFetch<UserDto>('/users', {
+            method: 'POST',
+            body: payload,
+        }),
 
-  getRoles: () => apiFetch<RoleDto[]>('/roles'),
+    updateUser: (
+        id: number,
+        payload: {
+            username?: string;
+            password?: string;
+            fullname?: string;
+            email?: string;
+            avatarMediaId?: string | null;
+            isActive?: boolean;
+        },
+    ) =>
+        apiFetch<UserDto>(`/users/${id}`, {
+            method: 'PATCH',
+            body: payload,
+        }),
 
-  getAuthorities: () =>
-    apiFetch<UserAuthorityEntryDto[]>('/users/authorities', { cache: 'no-store' }),
+    deleteUser: (id: number) =>
+        apiFetch<{ deleted: boolean }>(`/users/${id}`, {
+            method: 'DELETE',
+        }),
 
-  grantRole: (userId: number, roleCode: RoleCode) =>
-    apiFetch<UserAuthorityEntryDto>(`/users/${userId}/roles`, {
-      method: 'POST',
-      body: { roleCode },
-    }),
+    getRoles: () => apiFetch<RoleDto[]>('/roles'),
 
-  revokeRole: (userId: number, roleCode: RoleCode) =>
-    apiFetch<{ revoked: boolean }>(`/users/${userId}/roles/${roleCode}`, {
-      method: 'DELETE',
-    }),
+    getAuthorities: () =>
+        apiFetch<UserAuthorityEntryDto[]>('/users/authorities', { cache: 'no-store' }),
 
-  getAllOrders: (page = 1, limit = 20) =>
-    apiFetch<PaginatedData<OrderDto>>(`/orders?page=${page}&limit=${limit}`, { cache: 'no-store' }),
+    grantRole: (userId: number, roleCode: RoleCode) =>
+        apiFetch<UserAuthorityEntryDto>(`/users/${userId}/roles`, {
+            method: 'POST',
+            body: { roleCode },
+        }),
 
-  updateOrderStatus: (orderId: number, orderStatus: OrderStatus) =>
-    apiFetch<OrderDto>(`/orders/${orderId}/status`, {
-      method: 'PATCH',
-      body: { orderStatus },
-    }),
+    revokeRole: (userId: number, roleCode: RoleCode) =>
+        apiFetch<{ revoked: boolean }>(`/users/${userId}/roles/${roleCode}`, {
+            method: 'DELETE',
+        }),
+
+    getAllOrders: (page = 1, limit = 20) =>
+        apiFetch<PaginatedData<OrderDto>>(`/orders?page=${page}&limit=${limit}`, {
+            cache: 'no-store',
+        }),
+
+    updateOrderStatus: (orderId: number, orderStatus: OrderStatus) =>
+        apiFetch<OrderDto>(`/orders/${orderId}/status`, {
+            method: 'PATCH',
+            body: { orderStatus },
+        }),
 };

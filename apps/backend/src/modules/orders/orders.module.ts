@@ -8,16 +8,16 @@ import { OrdersService } from './application/services/orders.service';
 import { OrdersController } from './presentation/orders.controller';
 
 @Module({
-  imports: [InventoryModule, PaymentsModule, ProductsModule],
-  controllers: [OrdersController],
-  providers: [
-    PrismaOrdersRepository,
-    {
-      provide: ORDERS_REPOSITORY,
-      useExisting: PrismaOrdersRepository,
-    },
-    OrdersService,
-  ],
-  exports: [OrdersService],
+    imports: [InventoryModule, PaymentsModule, ProductsModule],
+    controllers: [OrdersController],
+    providers: [
+        PrismaOrdersRepository,
+        {
+            provide: ORDERS_REPOSITORY,
+            useExisting: PrismaOrdersRepository,
+        },
+        OrdersService,
+    ],
+    exports: [OrdersService],
 })
 export class OrdersModule {}
