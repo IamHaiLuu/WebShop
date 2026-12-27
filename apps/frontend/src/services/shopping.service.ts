@@ -1,23 +1,16 @@
 import {
     CartDto,
+    CheckoutQuoteDto,
+    CheckoutRequestPayload,
     CheckoutResultDto,
     ContinuePaymentResultDto,
+    MockPaymentContextDto,
     OrderDto,
-    PaymentProviderCode,
     WishlistDto,
 } from '@webshop/contracts';
 import { apiFetch } from '../lib/api-client';
 
-export interface MockPaymentContextDto {
-    paymentId: string;
-    transactionRef: string;
-    status: string;
-    orderId: number;
-    orderCode: string;
-    amountUsd: string;
-    amountVnd: string;
-    exchangeRateUsdToVnd: number;
-}
+export type { MockPaymentContextDto } from '@webshop/contracts';
 
 export const shoppingApi = {
     getCart: () => apiFetch<CartDto>('/cart', { cache: 'no-store' }),
@@ -56,18 +49,12 @@ export const shoppingApi = {
             method: 'DELETE',
         }),
 
-    checkout: (
-        payload: {
-            address: string;
-            country?: string;
-            postalCode?: string;
-            provider?: PaymentProviderCode;
-            confirmPriceChange?: boolean;
-            expectedTotalUsd?: string;
-            idempotencyKey?: string;
-        },
-        idempotencyKey?: string,
-    ) => {
+    getCheckoutQuote: (country: string) =>
+        apiFetch<CheckoutQuoteDto>(`/orders/quote?country=${encodeURIComponent(country)}`, {
+            cache: 'no-store',
+        }),
+
+    checkout: (payload: CheckoutRequestPayload, idempotencyKey?: string) => {
         const effectiveKey = idempotencyKey ?? payload.idempotencyKey;
         return apiFetch<CheckoutResultDto>('/orders/checkout', {
             method: 'POST',
@@ -76,13 +63,11 @@ export const shoppingApi = {
         });
     },
 
-    getMyOrders: (cookieHeader?: string) =>
-        apiFetch<OrderDto[]>('/orders/my', { cache: 'no-store', cookieHeader }),
+    getMyOrders: () => apiFetch<OrderDto[]>('/orders/my', { cache: 'no-store' }),
 
-    getOrderDetail: (id: number | string, cookieHeader?: string) =>
+    getOrderDetail: (id: number | string) =>
         apiFetch<OrderDto>(`/orders/${encodeURIComponent(String(id))}`, {
             cache: 'no-store',
-            cookieHeader,
         }),
 
     continueOrderPayment: (id: number | string) =>

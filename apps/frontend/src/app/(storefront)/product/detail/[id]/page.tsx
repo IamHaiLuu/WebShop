@@ -1,9 +1,9 @@
 import React from 'react';
 import { notFound } from 'next/navigation';
 import { ProductDetailDto } from '@webshop/contracts';
-import { ApiClientError } from '../../../../../lib/api-client';
-import { catalogApi } from '../../../../../services/catalog.service';
-import { ProductDetailView } from './ProductDetailView';
+import { ApiClientError } from '../../../../../lib/server-api';
+import { fetchProductDetailServer } from '../../../../../services/catalog.server';
+import { ProductDetailView } from '../../../../../features/catalog/ProductDetailView';
 
 export const dynamic = 'force-dynamic';
 
@@ -15,7 +15,7 @@ export default async function ProductDetailPage({ params }: { params: Promise<{ 
 
     let product: ProductDetailDto;
     try {
-        product = await catalogApi.getProductDetail(id);
+        product = await fetchProductDetailServer(id);
     } catch (err) {
         if (err instanceof ApiClientError && (err.statusCode === 404 || err.statusCode === 400)) {
             notFound();

@@ -1,16 +1,7 @@
-import { ApiErrorResponse, ApiSuccessResponse } from '@webshop/contracts';
+import { ApiSuccessResponse } from '@webshop/contracts';
+import { ApiClientError, parseApiResponse } from './api-error';
 
-export class ApiClientError extends Error {
-    readonly statusCode: number;
-    readonly errorCode: string;
-
-    constructor(message: string, statusCode: number, errorCode = 'ApiError') {
-        super(message);
-        this.name = 'ApiClientError';
-        this.statusCode = statusCode;
-        this.errorCode = errorCode;
-    }
-}
+export { ApiClientError } from './api-error';
 
 let inMemoryCsrfToken: string | null = null;
 
@@ -22,13 +13,7 @@ export function getClientCsrfToken(): string | null {
     return inMemoryCsrfToken;
 }
 
-function getBaseApiUrl(): string {
-    if (typeof window === 'undefined') {
-        return (
-            process.env.INTERNAL_API_URL ||
-            `http://127.0.0.1:${process.env.BACKEND_PORT || '4000'}/api/v1`
-        );
-    }
+function getBrowserApiBaseUrl(): string {
     return process.env.NEXT_PUBLIC_API_BASE_URL || '/api/v1';
 }
 
@@ -37,7 +22,7 @@ async function ensureCsrfTokenLoaded(): Promise<string | null> {
         return inMemoryCsrfToken;
     }
     try {
-        const res = await fetch(`${getBaseApiUrl()}/auth/me`, {
+        const res = await fetch(`${getBrowserApiBaseUrl()}/auth/me`, {
             method: 'GET',
             credentials: 'include',
             cache: 'no-store',
@@ -49,16 +34,20 @@ async function ensureCsrfTokenLoaded(): Promise<string | null> {
             }
         }
     } catch {
-        // ignore network error; caller will surface it
+        // ignore network error; caller surfaces transport failure
     }
     return inMemoryCsrfToken;
 }
 
 export interface ApiFetchOptions extends Omit<RequestInit, 'body'> {
     body?: unknown;
-    cookieHeader?: string;
 }
 
+/**
+ * Browser HTTP client for client components & React Query hooks.
+ * Always sends HttpOnly session cookies (`credentials: 'include'`) and attaches `X-CSRF-Token` on mutating calls.
+ * For Server Components / SSR requests, use `serverApiFetch` from `./server-api`.
+ */
 export async function apiFetch<T>(path: string, options: ApiFetchOptions = {}): Promise<T> {
     const method = (options.method || 'GET').toUpperCase();
     const isMutating = !['GET', 'HEAD', 'OPTIONS'].includes(method);
@@ -78,12 +67,8 @@ export async function apiFetch<T>(path: string, options: ApiFetchOptions = {}): 
         headers.set('X-CSRF-Token', inMemoryCsrfToken);
     }
 
-    if (options.cookieHeader && typeof window === 'undefined') {
-        headers.set('Cookie', options.cookieHeader);
-    }
-
     const normalizedPath = path.startsWith('/') ? path : `/${path}`;
-    const url = `${getBaseApiUrl()}${normalizedPath}`;
+    const url = `${getBrowserApiBaseUrl()}${normalizedPath}`;
 
     const response = await fetch(url, {
         ...options,
@@ -97,35 +82,7 @@ export async function apiFetch<T>(path: string, options: ApiFetchOptions = {}): 
               : undefined,
     });
 
-    const text = await response.text();
-    let parsed: unknown = null;
-    if (text) {
-        try {
-            parsed = JSON.parse(text);
-        } catch {
-            parsed = null;
-        }
-    }
-
-    if (!response.ok) {
-        const errPayload = parsed as Partial<ApiErrorResponse> | null;
-        const rawMsg = errPayload?.message;
-        const msg = Array.isArray(rawMsg)
-            ? rawMsg.join(', ')
-            : typeof rawMsg === 'string'
-              ? rawMsg
-              : `Yêu cầu thất bại (HTTP ${response.status})`;
-        throw new ApiClientError(msg, response.status, errPayload?.error || 'HttpError');
-    }
-
-    if (parsed && typeof parsed === 'object' && 'success' in (parsed as Record<string, unknown>)) {
-        const wrapped = parsed as ApiSuccessResponse<T>;
-        const maybeAuth = wrapped.data as unknown as { csrfToken?: string } | null;
-        if (maybeAuth && typeof maybeAuth === 'object' && typeof maybeAuth.csrfToken === 'string') {
-            inMemoryCsrfToken = maybeAuth.csrfToken;
-        }
-        return wrapped.data;
-    }
-
-    return parsed as T;
+    return parseApiResponse<T>(response, (csrfToken) => {
+        inMemoryCsrfToken = csrfToken;
+    });
 }

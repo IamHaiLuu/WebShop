@@ -9,26 +9,26 @@ import { createHash, randomBytes } from 'node:crypto';
 import { Request, Response } from 'express';
 import { RoleCodeEnum } from '@prisma/client';
 import { AuthSessionDto, RoleCode } from '@webshop/contracts';
-import { PrismaService } from '../../../infrastructure/prisma/prisma.service';
-import { loadAppEnv } from '../../../config/env.config';
-import { AuditLogsService } from '../../audit-logs/audit-logs.module';
-import { AppSettingsService } from '../../app-settings/app-settings.module';
-import { NotificationsService } from '../../notifications/notifications.module';
-import { PasswordHasherService } from '../infrastructure/password-hasher.service';
-import { SessionService } from '../infrastructure/session.service';
-import { RateLimitService } from '../infrastructure/rate-limit.service';
+import { PrismaService } from '../../../../infrastructure/prisma/prisma.service';
+import { loadAppEnv } from '../../../../config/env.config';
+import { AuditLogsService } from '../../../audit-logs/audit-logs.module';
+import { AppSettingsService } from '../../../app-settings/app-settings.module';
+import { NotificationsService } from '../../../notifications/notifications.module';
+import { PasswordHasherService } from '../../infrastructure/password-hasher.service';
+import { SessionService } from '../../infrastructure/session.service';
+import { RateLimitService } from '../../infrastructure/rate-limit.service';
 import {
     ChangePasswordRequestDto,
     ForgotPasswordRequestDto,
     LoginRequestDto,
     RegisterRequestDto,
     ResetPasswordRequestDto,
-} from './dto/auth.dto';
-import { extractSortedRoles, toUserDto } from '../../users/user.mapper';
+} from '../dto/auth.dto';
+import { extractSortedRoles, toUserDto } from '../../../users/infrastructure/mappers/user.mapper';
 import {
     AuthenticatedSessionUser,
     RequestWithAuth,
-} from '../../../common/decorators/auth.decorators';
+} from '../../../../common/decorators/auth.decorators';
 
 @Injectable()
 export class AuthService {

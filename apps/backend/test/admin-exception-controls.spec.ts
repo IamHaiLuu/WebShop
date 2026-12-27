@@ -352,4 +352,69 @@ describe('Admin Exception Controls, Inventory Adjustment & Strict ADMIN RBAC', (
             }),
         );
     });
+
+    it('OrdersService.getCheckoutQuote computes authoritative live shipping, FX rate and line VND totals from backend services', async () => {
+        const cartService = {
+            getCart: jest.fn().mockResolvedValue({
+                items: [
+                    {
+                        productId: 1001,
+                        quantity: 2,
+                        unitPrice: '50.00',
+                        unitPriceNumber: 50,
+                        subtotal: '100.00',
+                        subtotalNumber: 100,
+                        addedAt: '2026-12-27T00:00:00.000Z',
+                        product: {
+                            id: 1001,
+                            name: 'Aniseed Syrup',
+                            imageUrl: '/assets/img/logo.png',
+                            thumbnailUrl: '/assets/img/logo.png',
+                            price: '50.00',
+                            priceNumber: 50,
+                            quantity: 10,
+                            available: true,
+                        },
+                    },
+                ],
+                totalQuantity: 2,
+                totalAmount: '100.00',
+                totalAmountNumber: 100,
+                currency: 'USD',
+            }),
+        };
+        const appSettings = {
+            getRuntimeBusinessConfig: jest.fn().mockResolvedValue({
+                domesticShippingFeeUsd: 2.5,
+                internationalShippingFeeUsd: 18,
+                exchangeRateUsdToVnd: 25500,
+                orderReservationTtlMinutes: 15,
+                lowStockThreshold: 5,
+            }),
+        };
+
+        const service = new OrdersService(
+            {} as never,
+            {} as never,
+            {} as never,
+            {} as never,
+            {} as never,
+            appSettings as never,
+            cartService as never,
+        );
+
+        const vnQuote = await service.getCheckoutQuote(7, 'Vietnam');
+        expect(vnQuote.isDomesticVietnam).toBe(true);
+        expect(vnQuote.subtotalUsd).toBe('100.00');
+        expect(vnQuote.shippingFeeUsd).toBe('2.50');
+        expect(vnQuote.totalUsd).toBe('102.50');
+        expect(vnQuote.totalVnd).toBe(2613750);
+        expect(vnQuote.items[0].lineAmountVnd).toBe(2550000);
+
+        const intlQuote = await service.getCheckoutQuote(7, 'Singapore');
+        expect(intlQuote.isDomesticVietnam).toBe(false);
+        expect(intlQuote.shippingFeeUsd).toBe('18.00');
+        expect(intlQuote.totalUsd).toBe('118.00');
+        expect(intlQuote.totalVnd).toBe(3009000);
+    });
 });

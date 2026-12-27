@@ -1,7 +1,7 @@
 import { BadRequestException, Injectable } from '@nestjs/common';
 import { createHash } from 'node:crypto';
 import sharp, { type Metadata } from 'sharp';
-import { loadAppEnv } from '../../config/env.config';
+import { loadAppEnv } from '../../../config/env.config';
 
 export type DetectedImageFormat = 'jpeg' | 'png' | 'webp' | 'gif' | 'avif';
 

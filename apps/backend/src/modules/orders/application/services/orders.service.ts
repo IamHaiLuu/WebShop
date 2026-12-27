@@ -7,6 +7,7 @@ import {
 } from '@nestjs/common';
 import { randomBytes } from 'node:crypto';
 import {
+    CheckoutQuoteDto,
     CheckoutResultDto,
     ContinuePaymentResultDto,
     OrderDto,
@@ -15,12 +16,17 @@ import {
     PaymentStatus,
     RoleCode,
 } from '@webshop/contracts';
-import { isVietnamCountry } from '@webshop/shared-utils';
+import {
+    calculateCheckoutPricing,
+    convertUsdToVnpayAmounts,
+    isVietnamCountry,
+} from '@webshop/shared-utils';
 import { loadAppEnv } from '../../../../config/env.config';
 import type { AuthenticatedSessionUser } from '../../../../common/decorators/auth.decorators';
 import { RedisService } from '../../../../infrastructure/redis/redis.service';
 import { AuditLogsService } from '../../../audit-logs/audit-logs.module';
 import { AppSettingsService } from '../../../app-settings/app-settings.module';
+import { CartService } from '../../../cart/cart.module';
 import { PaymentsService } from '../../../payments/payments.module';
 import { ProductsService } from '../../../products/products.module';
 import {
@@ -43,7 +49,71 @@ export class OrdersService {
         private readonly redis: RedisService,
         private readonly auditLogs: AuditLogsService,
         @Optional() private readonly appSettings?: AppSettingsService,
+        @Optional() private readonly cartService?: CartService,
     ) {}
+
+    private async getRuntimeCheckoutConfig() {
+        const env = loadAppEnv();
+        return this.appSettings
+            ? this.appSettings.getRuntimeBusinessConfig()
+            : {
+                  domesticShippingFeeUsd: env.SHIPPING_FEE_VN_USD,
+                  internationalShippingFeeUsd: env.SHIPPING_FEE_INTL_USD,
+                  exchangeRateUsdToVnd: env.VNPAY_EXCHANGE_RATE_USD_TO_VND,
+                  orderReservationTtlMinutes: env.ORDER_RESERVATION_TTL_MINUTES,
+                  lowStockThreshold: 5,
+              };
+    }
+
+    async getCheckoutQuote(userId: number, countryInput?: string): Promise<CheckoutQuoteDto> {
+        const country = countryInput?.trim() || 'Vietnam';
+        const [cart, runtimeCfg] = await Promise.all([
+            this.cartService
+                ? this.cartService.getCart(userId)
+                : Promise.resolve({
+                      items: [],
+                      totalQuantity: 0,
+                      totalAmount: '0.00',
+                      totalAmountNumber: 0,
+                      currency: 'USD',
+                  }),
+            this.getRuntimeCheckoutConfig(),
+        ]);
+
+        const pricing = calculateCheckoutPricing(cart.totalAmount, country, {
+            exchangeRateUsdToVnd: runtimeCfg.exchangeRateUsdToVnd,
+            domesticShippingFeeUsd: runtimeCfg.domesticShippingFeeUsd,
+            internationalShippingFeeUsd: runtimeCfg.internationalShippingFeeUsd,
+        });
+
+        return {
+            country,
+            isDomesticVietnam: pricing.isDomesticVietnam,
+            currency: cart.currency,
+            subtotalUsd: pricing.subtotalUsd,
+            shippingFeeUsd: pricing.shippingFeeUsd,
+            totalUsd: pricing.totalUsd,
+            exchangeRateUsdToVnd: pricing.exchangeRateUsdToVnd,
+            subtotalVnd: pricing.subtotalVnd,
+            shippingFeeVnd: pricing.shippingFeeVnd,
+            totalVnd: pricing.totalVnd,
+            vnpAmountMinor: pricing.vnpAmountMinor,
+            totalQuantity: cart.totalQuantity,
+            items: cart.items.map((item) => ({
+                productId: item.productId,
+                productName: item.product.name,
+                imageUrl: item.product.imageUrl,
+                thumbnailUrl: item.product.thumbnailUrl,
+                quantity: item.quantity,
+                unitPriceUsd: item.unitPrice,
+                subtotalUsd: item.subtotal,
+                lineAmountVnd: convertUsdToVnpayAmounts(item.subtotal, pricing.exchangeRateUsdToVnd)
+                    .amountVnd,
+                liveStock: item.product.quantity,
+                available: item.product.available,
+            })),
+        };
+    }
 
     private generateOrderCode(): string {
         const now = new Date();
@@ -58,16 +128,7 @@ export class OrdersService {
         clientIp: string,
         idempotencyKey?: string,
     ): Promise<CheckoutResultDto> {
-        const env = loadAppEnv();
-        const runtimeCfg = this.appSettings
-            ? await this.appSettings.getRuntimeBusinessConfig()
-            : {
-                  domesticShippingFeeUsd: env.SHIPPING_FEE_VN_USD,
-                  internationalShippingFeeUsd: env.SHIPPING_FEE_INTL_USD,
-                  exchangeRateUsdToVnd: env.VNPAY_EXCHANGE_RATE_USD_TO_VND,
-                  orderReservationTtlMinutes: env.ORDER_RESERVATION_TTL_MINUTES,
-                  lowStockThreshold: 5,
-              };
+        const runtimeCfg = await this.getRuntimeCheckoutConfig();
         const resolvedProvider = this.paymentsService.resolveProvider(dto.provider);
         const orderCode = this.generateOrderCode();
         const country = dto.country?.trim() || 'Vietnam';

@@ -2,10 +2,9 @@ import { AuthSessionDto, UserDto } from '@webshop/contracts';
 import { apiFetch, setClientCsrfToken } from '../lib/api-client';
 
 export const authApi = {
-    getSession: (cookieHeader?: string) =>
+    getSession: () =>
         apiFetch<AuthSessionDto>('/auth/me', {
             cache: 'no-store',
-            cookieHeader,
         }),
 
     login: (payload: { username: string; password: string; rememberMe?: boolean }) =>

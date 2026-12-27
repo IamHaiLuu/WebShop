@@ -328,11 +328,61 @@ export interface OrderDto {
     payments?: PaymentDto[];
 }
 
+export interface CheckoutQuoteLineDto {
+    productId: number;
+    productName: string;
+    imageUrl: string;
+    thumbnailUrl: string;
+    quantity: number;
+    unitPriceUsd: string;
+    subtotalUsd: string;
+    lineAmountVnd: number;
+    liveStock: number;
+    available: boolean;
+}
+
+export interface CheckoutQuoteDto {
+    country: string;
+    isDomesticVietnam: boolean;
+    currency: string;
+    subtotalUsd: string;
+    shippingFeeUsd: string;
+    totalUsd: string;
+    exchangeRateUsdToVnd: number;
+    subtotalVnd: number;
+    shippingFeeVnd: number;
+    totalVnd: number;
+    vnpAmountMinor: number;
+    totalQuantity: number;
+    items: CheckoutQuoteLineDto[];
+}
+
+export interface CheckoutRequestPayload {
+    address: string;
+    country?: string;
+    postalCode?: string;
+    provider?: PaymentProviderCode;
+    confirmPriceChange?: boolean;
+    expectedTotalUsd?: string;
+    idempotencyKey?: string;
+}
+
 export interface CheckoutResultDto {
     order: OrderDto;
     paymentId: string;
     provider: PaymentProviderCode;
     paymentUrl: string;
+}
+
+export interface MockPaymentContextDto {
+    paymentId: string;
+    transactionRef: string;
+    status: string;
+    orderId: number;
+    orderCode: string;
+    amountUsd: string;
+    amountVnd: string;
+    exchangeRateUsdToVnd: number;
 }
 
 export interface ContinuePaymentResultDto {

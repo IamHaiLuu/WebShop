@@ -1,13 +1,12 @@
 'use client';
 
 import React from 'react';
-import { useQuery } from '@tanstack/react-query';
 import { PaginatedData, ProductDto } from '@webshop/contracts';
-import { catalogApi } from '../../services/catalog.service';
 import { HomeHeroBanner } from './HomeHeroBanner';
 import { HomeProductGrid } from './HomeProductGrid';
 import { HomeCatalogPagination } from './HomeCatalogPagination';
 import { normalizeHomeCatalogParams } from './catalog-params';
+import { useHomeCatalogQuery } from './useCatalog';
 
 const BRAND_LOGOS = [
     '/assets/img/brand/1.jpg',
@@ -44,16 +43,11 @@ export function HomeCatalogView({
         initialCatalogData?.page === safePage0 + 1 &&
         initialCatalogData?.limit === safeSize;
 
-    const { data, isLoading, isError, error, refetch } = useQuery({
-        queryKey: ['catalog', 'home-products', safePage0, safeSize, normalizedCid ?? 'all'],
-        queryFn: () =>
-            catalogApi.getProducts({
-                page: safePage0 + 1,
-                limit: safeSize,
-                categoryId: normalizedCid,
-            }),
+    const { data, isLoading, isError, error, refetch } = useHomeCatalogQuery({
+        safePage0,
+        safeSize,
+        normalizedCid,
         initialData: matchesInitialData ? initialCatalogData : undefined,
-        staleTime: 30_000,
     });
 
     const items = data?.items ?? [];

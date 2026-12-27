@@ -35,6 +35,18 @@ import { OrdersService } from '../application/services/orders.service';
 export class OrdersController {
     constructor(private readonly ordersService: OrdersService) {}
 
+    @Get('quote')
+    @ApiOperation({
+        summary:
+            'Authoritative backend checkout quote (live cart subtotal, shipping fee, FX rate, VND totals)',
+    })
+    async getCheckoutQuote(
+        @CurrentUser() user: AuthenticatedSessionUser,
+        @Query('country') country?: string,
+    ) {
+        return this.ordersService.getCheckoutQuote(user.userId, country);
+    }
+
     @Post('checkout')
     @ApiOperation({
         summary:

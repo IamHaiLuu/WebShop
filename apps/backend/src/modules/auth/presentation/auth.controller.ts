@@ -8,7 +8,7 @@ import {
     RawResponse,
     type RequestWithAuth,
 } from '../../../common/decorators/auth.decorators';
-import { AuthService } from '../application/auth.service';
+import { AuthService } from '../application/services/auth.service';
 import {
     ChangePasswordRequestDto,
     ForgotPasswordRequestDto,

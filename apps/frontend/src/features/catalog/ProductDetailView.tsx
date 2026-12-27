@@ -1,14 +1,14 @@
 'use client';
 
 import React, { useEffect, useState } from 'react';
-import { useQuery } from '@tanstack/react-query';
 import { ProductDetailDto } from '@webshop/contracts';
 import { formatUsdPrice } from '@webshop/shared-utils';
-import { catalogApi } from '../../../../../services/catalog.service';
-import { PageHeaderBanner } from '../../../../../components/shared/PageHeaderBanner';
-import { ProductCard } from '../../../../../components/shared/ProductCard';
-import { useCartActions, useWishlistActions } from '../../../../../hooks/use-shop-queries';
-import { handleProductImageError, resolveBackendDetailUrl } from '../../../../../lib/media-url';
+import { PageHeaderBanner } from '../../components/shared/PageHeaderBanner';
+import { ProductCard } from '../../components/shared/ProductCard';
+import { handleProductImageError, resolveBackendDetailUrl } from '../../lib/media-url';
+import { useCartActions } from '../cart/useCart';
+import { useWishlistActions } from '../cart/useWishlist';
+import { useProductDetailQuery } from './useCatalog';
 
 export function ProductDetailView({ initialProduct }: { initialProduct: ProductDetailDto }) {
     const [activeTab, setActiveTab] = useState<'description' | 'reviews'>('description');
@@ -16,12 +16,7 @@ export function ProductDetailView({ initialProduct }: { initialProduct: ProductD
 
     const { addAndGoToCart } = useCartActions();
     const { isFavorite, toggleFavorite } = useWishlistActions();
-
-    const { data: item } = useQuery({
-        queryKey: ['catalog', 'product-detail', String(initialProduct.id)],
-        queryFn: () => catalogApi.getProductDetail(initialProduct.id),
-        initialData: initialProduct,
-    });
+    const { data: item } = useProductDetailQuery(initialProduct);
 
     useEffect(() => {
         if (!lightboxOpen) return;
