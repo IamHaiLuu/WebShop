@@ -1,7 +1,8 @@
 'use client';
 
-import React from 'react';
-import { PaginatedData, ProductDto } from '@webshop/contracts';
+import React, { useState } from 'react';
+import Link from 'next/link';
+import { PaginatedData, ProductDto, ProductSortOption } from '@webshop/contracts';
 import { HomeHeroBanner } from './HomeHeroBanner';
 import { HomeProductGrid } from './HomeProductGrid';
 import { HomeCatalogPagination } from './HomeCatalogPagination';
@@ -43,10 +44,13 @@ export function HomeCatalogView({
         initialCatalogData?.page === safePage0 + 1 &&
         initialCatalogData?.limit === safeSize;
 
+    const [sort, setSort] = useState<ProductSortOption>('id_asc');
+
     const { data, isLoading, isError, error, refetch } = useHomeCatalogQuery({
         safePage0,
         safeSize,
         normalizedCid,
+        sort,
         initialData: matchesInitialData ? initialCatalogData : undefined,
     });
 
@@ -66,6 +70,40 @@ export function HomeCatalogView({
             <HomeHeroBanner />
 
             <div className="container" id="products">
+                <div className="d-flex flex-wrap justify-content-between align-items-center pt-4 gap-2">
+                    <div className="small text-muted">
+                        Hiển thị <strong>{items.length}</strong> /{' '}
+                        <strong>{data?.totalItems ?? items.length}</strong> sản phẩm
+                    </div>
+                    <div className="d-flex flex-wrap align-items-center gap-2">
+                        <label htmlFor="home-sort-select" className="small text-muted mb-0">
+                            Sắp xếp:
+                        </label>
+                        <select
+                            id="home-sort-select"
+                            className="form-select form-select-sm"
+                            style={{ width: 'auto' }}
+                            value={sort}
+                            onChange={(e) => setSort(e.target.value as ProductSortOption)}
+                        >
+                            <option value="id_asc">Mặc định</option>
+                            <option value="newest">Mới nhất</option>
+                            <option value="price_asc">Giá thấp → cao</option>
+                            <option value="price_desc">Giá cao → thấp</option>
+                        </select>
+                        <Link
+                            href={
+                                normalizedCid
+                                    ? `/search?cid=${encodeURIComponent(normalizedCid)}`
+                                    : '/search'
+                            }
+                            className="btn btn-outline-secondary btn-sm"
+                        >
+                            Lọc nâng cao
+                        </Link>
+                    </div>
+                </div>
+
                 <HomeProductGrid
                     items={items}
                     isLoading={isLoading}

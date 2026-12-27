@@ -18,6 +18,7 @@ import { OrderStatus, PaymentStatus, RoleCode } from '@webshop/contracts';
 import {
     type AuthenticatedSessionUser,
     CurrentUser,
+    Public,
     type RequestWithAuth,
     Roles,
 } from '../../../common/decorators/auth.decorators';
@@ -34,6 +35,18 @@ import { OrdersService } from '../application/services/orders.service';
 @Controller('orders')
 export class OrdersController {
     constructor(private readonly ordersService: OrdersService) {}
+
+    @Public()
+    @Get('track')
+    @ApiOperation({
+        summary: 'Public order status & tracking lookup by exact orderCode + customer email',
+    })
+    async trackOrder(@Query('orderCode') orderCode?: string, @Query('email') email?: string) {
+        if (!orderCode?.trim() || !email?.trim()) {
+            throw new BadRequestException('Vui lòng nhập đầy đủ mã đơn hàng và email đặt hàng.');
+        }
+        return this.ordersService.trackOrderPublic(orderCode, email);
+    }
 
     @Get('quote')
     @ApiOperation({
@@ -123,6 +136,19 @@ export class OrdersController {
         @Req() req: RequestWithAuth,
     ) {
         return this.ordersService.continuePayment(id, user, req.ip || '127.0.0.1');
+    }
+
+    @Post(':id/cancel')
+    @HttpCode(HttpStatus.OK)
+    @ApiOperation({
+        summary: 'Customer self-cancel an unpaid PENDING order and release reserved stock',
+    })
+    async cancelByCustomer(
+        @Param('id', ParseIntPipe) id: number,
+        @CurrentUser() user: AuthenticatedSessionUser,
+        @Req() req: RequestWithAuth,
+    ) {
+        return this.ordersService.cancelPendingOrderByCustomer(id, user, req.ip);
     }
 
     @Roles(RoleCode.ADMIN, RoleCode.STAFF)

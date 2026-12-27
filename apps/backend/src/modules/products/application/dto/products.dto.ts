@@ -89,3 +89,16 @@ export class UpdateProductDto {
     @IsDateString()
     createDate?: string;
 }
+
+export class UpsertProductReviewDto {
+    @Type(() => Number)
+    @IsInt()
+    @Min(1)
+    @Max(5)
+    rating: number;
+
+    @IsString()
+    @MinLength(3, { message: 'Vui lòng nhập nhận xét tối thiểu 3 ký tự.' })
+    @MaxLength(2000)
+    comment: string;
+}

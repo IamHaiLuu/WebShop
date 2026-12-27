@@ -1,6 +1,7 @@
 import {
     BadRequestException,
     ConflictException,
+    ForbiddenException,
     Injectable,
     NotFoundException,
 } from '@nestjs/common';
@@ -15,10 +16,12 @@ import {
 } from '@prisma/client';
 import {
     getAllowedNextOrderStatuses,
+    OrderCancelReason,
     OrderDto,
     OrderStatus,
     PaymentProviderCode,
     PaymentStatus,
+    PublicOrderTrackingDto,
 } from '@webshop/contracts';
 import { convertUsdToVnpayAmounts, removeVietnameseAccents } from '@webshop/shared-utils';
 import { loadAppEnv } from '../../../../config/env.config';
@@ -916,5 +919,130 @@ export class PrismaOrdersRepository implements OrdersRepository {
                 reservationExpiresAt: order.reservationExpiresAt,
             };
         });
+    }
+
+    async cancelPendingOrderByCustomer(orderId: number, userId: number): Promise<OrderDto> {
+        const updated = await this.prisma.$transaction(async (tx) => {
+            const lockedOrders = await tx.$queryRaw<
+                Array<{
+                    id: number;
+                    user_id: number;
+                    order_status: string;
+                    payment_status: string;
+                }>
+            >`
+                SELECT "id", "user_id", "order_status"::text, "payment_status"::text
+                FROM "orders"
+                WHERE "id" = ${orderId}
+                FOR UPDATE
+            `;
+
+            if (!lockedOrders || lockedOrders.length === 0) {
+                throw new NotFoundException('Không tìm thấy đơn hàng.');
+            }
+
+            const current = lockedOrders[0];
+            if (current.user_id !== userId) {
+                throw new ForbiddenException(
+                    'Bạn không có quyền hủy đơn hàng của khách hàng khác.',
+                );
+            }
+
+            if (
+                current.order_status !== OrderStatusEnum.PENDING ||
+                current.payment_status !== PaymentStatusEnum.PENDING
+            ) {
+                throw new BadRequestException(
+                    'Chỉ có thể tự hủy đơn hàng đang chờ thanh toán (PENDING). Với đơn đã thanh toán hoặc đang xử lý, vui lòng liên hệ cửa hàng để được hỗ trợ.',
+                );
+            }
+
+            await tx.payment.updateMany({
+                where: { orderId, status: PaymentStatusEnum.PENDING },
+                data: { status: PaymentStatusEnum.CANCELLED },
+            });
+
+            await this.inventoryService.releaseOrderReservationInTx(
+                tx,
+                orderId,
+                `Unpaid order cancelled by customer #${userId}`,
+                userId,
+            );
+
+            return tx.order.update({
+                where: { id: orderId },
+                data: {
+                    orderStatus: OrderStatusEnum.CANCELLED,
+                    paymentStatus: PaymentStatusEnum.CANCELLED,
+                    reservationExpiresAt: null,
+                    cancelReason: OrderCancelReasonEnum.CUSTOMER_CANCELLED,
+                    cancelledByUserId: userId,
+                    cancelledAt: new Date(),
+                },
+                include: {
+                    user: { select: { id: true, username: true, fullname: true, email: true } },
+                    items: true,
+                    payments: true,
+                },
+            });
+        });
+
+        return toOrderDto(updated);
+    }
+
+    async findByCodeAndEmailForTracking(
+        orderCode: string,
+        email: string,
+    ): Promise<PublicOrderTrackingDto | null> {
+        const normalizedCode = orderCode.trim();
+        const normalizedEmail = email.trim().toLowerCase();
+        if (!normalizedCode || !normalizedEmail) {
+            return null;
+        }
+
+        const order = await this.prisma.order.findFirst({
+            where: {
+                orderCode: { equals: normalizedCode, mode: 'insensitive' },
+                user: { email: { equals: normalizedEmail, mode: 'insensitive' } },
+            },
+            include: {
+                items: true,
+                payments: { orderBy: { createdAt: 'desc' }, take: 1 },
+            },
+        });
+
+        if (!order) {
+            return null;
+        }
+
+        const primaryPay = order.payments[0];
+        const env = loadAppEnv();
+        const totalUsd = order.totalAmount.toFixed(2);
+        const totalVnd = primaryPay?.amountVnd
+            ? primaryPay.amountVnd.toFixed(0)
+            : String(
+                  convertUsdToVnpayAmounts(totalUsd, env.VNPAY_EXCHANGE_RATE_USD_TO_VND).amountVnd,
+              );
+
+        return {
+            orderCode: order.orderCode,
+            orderStatus: order.orderStatus as unknown as OrderStatus,
+            paymentStatus: order.paymentStatus as unknown as PaymentStatus,
+            trackingCode: order.trackingCode ?? null,
+            country: order.country ?? null,
+            totalAmountUsd: totalUsd,
+            totalAmountVnd: totalVnd,
+            itemCount: order.items.reduce((sum, item) => sum + item.quantity, 0),
+            createdAt: order.createdAt.toISOString(),
+            reservationExpiresAt: order.reservationExpiresAt
+                ? order.reservationExpiresAt.toISOString()
+                : null,
+            cancelReason: (order.cancelReason as unknown as OrderCancelReason) ?? null,
+            items: order.items.map((item) => ({
+                productName: item.productNameSnapshot,
+                quantity: item.quantity,
+                unitPriceUsd: item.unitPrice.toFixed(2),
+            })),
+        };
     }
 }

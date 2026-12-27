@@ -27,6 +27,11 @@ export function CheckoutView() {
         setAddress,
         setCountry,
         setPostalCode,
+        savedAddresses,
+        selectedAddressId,
+        applySavedAddress,
+        saveToAddressBook,
+        setSaveToAddressBook,
         isSubmitting,
         priceChangedNotice,
         todayFormatted,
@@ -75,6 +80,49 @@ export function CheckoutView() {
                                     }}
                                 >
                                     <h4 className="title">Shipping address</h4>
+
+                                    {savedAddresses.length > 0 && (
+                                        <div className="mb-3 p-3 border rounded bg-light">
+                                            <div className="d-flex flex-wrap justify-content-between align-items-center mb-2">
+                                                <label
+                                                    htmlFor="checkout-saved-address"
+                                                    className="form-label mb-0 fw-bold small"
+                                                >
+                                                    Chọn nhanh từ sổ địa chỉ đã lưu
+                                                </label>
+                                                <Link
+                                                    href="/account?tab=addresses"
+                                                    className="small text-decoration-underline"
+                                                >
+                                                    Quản lý sổ địa chỉ
+                                                </Link>
+                                            </div>
+                                            <select
+                                                id="checkout-saved-address"
+                                                className="form-select form-control"
+                                                value={selectedAddressId}
+                                                onChange={(e) => {
+                                                    const chosen = savedAddresses.find(
+                                                        (a) => a.id === e.target.value,
+                                                    );
+                                                    if (chosen) {
+                                                        applySavedAddress(chosen);
+                                                    }
+                                                }}
+                                            >
+                                                <option value="">
+                                                    -- Nhập địa chỉ giao hàng khác --
+                                                </option>
+                                                {savedAddresses.map((addr) => (
+                                                    <option key={addr.id} value={addr.id}>
+                                                        {addr.label}
+                                                        {addr.isDefault ? ' (Mặc định)' : ''} —{' '}
+                                                        {addr.address}, {addr.country}
+                                                    </option>
+                                                ))}
+                                            </select>
+                                        </div>
+                                    )}
 
                                     {siteSettings?.checkoutNotice && (
                                         <div className="alert alert-info mb-3" role="note">
@@ -213,6 +261,29 @@ export function CheckoutView() {
                                                 <label htmlFor="checkout-postal">Postal code</label>
                                             </div>
                                         </div>
+
+                                        {!selectedAddressId && (
+                                            <div className="col-12 mb-3">
+                                                <div className="form-check">
+                                                    <input
+                                                        id="checkout-save-address"
+                                                        type="checkbox"
+                                                        className="form-check-input"
+                                                        checked={saveToAddressBook}
+                                                        onChange={(e) =>
+                                                            setSaveToAddressBook(e.target.checked)
+                                                        }
+                                                    />
+                                                    <label
+                                                        htmlFor="checkout-save-address"
+                                                        className="form-check-label small"
+                                                    >
+                                                        Lưu địa chỉ này vào sổ địa chỉ cho lần mua
+                                                        sau
+                                                    </label>
+                                                </div>
+                                            </div>
+                                        )}
 
                                         <div className="col-12">
                                             <div className="btn-box">

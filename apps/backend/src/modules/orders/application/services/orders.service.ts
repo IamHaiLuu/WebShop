@@ -14,6 +14,7 @@ import {
     OrderStatus,
     PaginatedData,
     PaymentStatus,
+    PublicOrderTrackingDto,
     RoleCode,
 } from '@webshop/contracts';
 import {
@@ -373,5 +374,39 @@ export class OrdersService {
             ipAddress,
         });
         return updated;
+    }
+
+    async cancelPendingOrderByCustomer(
+        orderId: number,
+        actor: AuthenticatedSessionUser,
+        ipAddress?: string,
+    ): Promise<OrderDto> {
+        const cancelled = await this.ordersRepo.cancelPendingOrderByCustomer(orderId, actor.userId);
+        await Promise.all([
+            this.productsService.invalidateProductCaches(),
+            this.redis.invalidateByPrefix('cache:dashboard:'),
+        ]);
+        await this.auditLogs.record({
+            actorUserId: actor.userId,
+            action: 'CUSTOMER_ORDER_CANCELLED',
+            entityType: 'Order',
+            entityId: orderId,
+            metadata: {
+                orderCode: cancelled.orderCode,
+                cancelReason: cancelled.cancelReason ?? null,
+            },
+            ipAddress,
+        });
+        return cancelled;
+    }
+
+    async trackOrderPublic(orderCode: string, email: string): Promise<PublicOrderTrackingDto> {
+        const result = await this.ordersRepo.findByCodeAndEmailForTracking(orderCode, email);
+        if (!result) {
+            throw new NotFoundException(
+                'Không tìm thấy đơn hàng khớp với mã đơn và email này. Vui lòng kiểm tra lại.',
+            );
+        }
+        return result;
     }
 }

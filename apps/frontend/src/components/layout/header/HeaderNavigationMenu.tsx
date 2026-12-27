@@ -356,6 +356,15 @@ export function HeaderAccountMenu({
                                         Forgot Password?
                                     </Link>
                                 </li>
+                                <li>
+                                    <Link
+                                        href="/order/track"
+                                        tabIndex={isOpen ? 0 : -1}
+                                        onClick={() => closeMenu(false)}
+                                    >
+                                        Track Order
+                                    </Link>
+                                </li>
                             </>
                         ) : (
                             <>
@@ -370,6 +379,15 @@ export function HeaderAccountMenu({
                                         </a>
                                     </li>
                                 )}
+                                <li>
+                                    <Link
+                                        href="/account"
+                                        tabIndex={isOpen ? 0 : -1}
+                                        onClick={() => closeMenu(false)}
+                                    >
+                                        My Account
+                                    </Link>
+                                </li>
                                 <li>
                                     <Link
                                         href="/favorites"
@@ -570,6 +588,11 @@ export function HeaderMobileDrawer({
                                             Favorites
                                         </Link>
                                     </li>
+                                    <li>
+                                        <Link href="/order/track" onClick={onClose}>
+                                            Track Order
+                                        </Link>
+                                    </li>
                                     {!isAuthenticated ? (
                                         <>
                                             <li>
@@ -590,6 +613,11 @@ export function HeaderMobileDrawer({
                                                     <a href="/admin">Adminstrator</a>
                                                 </li>
                                             )}
+                                            <li>
+                                                <Link href="/account" onClick={onClose}>
+                                                    My Account
+                                                </Link>
+                                            </li>
                                             <li>
                                                 <Link href="/order/list" onClick={onClose}>
                                                     Your Order

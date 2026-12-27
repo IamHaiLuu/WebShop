@@ -99,16 +99,16 @@ export function StorefrontFooter() {
                                 <div className="widget-menu-wrap">
                                     <ul className="nav-menu">
                                         <li>
-                                            <Link href="/">New products</Link>
+                                            <Link href="/search?sort=newest">New products</Link>
                                         </li>
                                         <li>
-                                            <Link href="/">Top sellers</Link>
+                                            <Link href="/order/track">Track Order</Link>
                                         </li>
                                         <li>
                                             <Link href="/about">Our stores</Link>
                                         </li>
                                         <li>
-                                            <Link href="/auth/login/form">Customer</Link>
+                                            <Link href="/account">My Account</Link>
                                         </li>
                                     </ul>
                                 </div>

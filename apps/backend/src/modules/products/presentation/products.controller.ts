@@ -5,6 +5,7 @@ import {
     Get,
     Param,
     ParseIntPipe,
+    ParseUUIDPipe,
     Patch,
     Post,
     Put,
@@ -20,7 +21,11 @@ import {
     type RequestWithAuth,
     Roles,
 } from '../../../common/decorators/auth.decorators';
-import { CreateProductDto, UpdateProductDto } from '../application/dto/products.dto';
+import {
+    CreateProductDto,
+    UpdateProductDto,
+    UpsertProductReviewDto,
+} from '../application/dto/products.dto';
 import { ProductsService } from '../application/services/products.service';
 
 @ApiTags('Products')
@@ -72,6 +77,35 @@ export class ProductsController {
             keyword,
             stockStatus,
         });
+    }
+
+    @Public()
+    @Get(':id/reviews')
+    @ApiOperation({ summary: 'List customer reviews & rating breakdown for a product' })
+    async listReviews(@Param('id', ParseIntPipe) id: number) {
+        return this.productsService.listReviews(id);
+    }
+
+    @Post(':id/reviews')
+    @ApiOperation({ summary: 'Submit or update authenticated customer review for a product' })
+    async upsertReview(
+        @Param('id', ParseIntPipe) id: number,
+        @Body() dto: UpsertProductReviewDto,
+        @CurrentUser() actor: AuthenticatedSessionUser,
+        @Req() req: RequestWithAuth,
+    ) {
+        return this.productsService.upsertReview(id, dto, actor, req.ip);
+    }
+
+    @Delete(':id/reviews/:reviewId')
+    @ApiOperation({ summary: 'Delete own product review (or Admin/Staff moderation)' })
+    async deleteReview(
+        @Param('id', ParseIntPipe) id: number,
+        @Param('reviewId', ParseUUIDPipe) reviewId: string,
+        @CurrentUser() actor: AuthenticatedSessionUser,
+        @Req() req: RequestWithAuth,
+    ) {
+        return this.productsService.deleteReview(id, reviewId, actor, req.ip);
     }
 
     @Public()

@@ -1,4 +1,10 @@
-import { PaginatedData, ProductDetailDto, ProductDto, SiteSettingsDto } from '@webshop/contracts';
+import {
+    PaginatedData,
+    ProductDetailDto,
+    ProductDto,
+    ProductSortOption,
+    SiteSettingsDto,
+} from '@webshop/contracts';
 import { serverApiFetch } from '../lib/server-api';
 
 export async function fetchProductsServer(
@@ -8,6 +14,7 @@ export async function fetchProductsServer(
         categoryId?: string;
         keyword?: string;
         available?: boolean;
+        sort?: ProductSortOption;
     } = {},
 ): Promise<PaginatedData<ProductDto>> {
     const qs = new URLSearchParams();
@@ -16,6 +23,7 @@ export async function fetchProductsServer(
     if (params.categoryId) qs.set('categoryId', params.categoryId);
     if (params.keyword) qs.set('keyword', params.keyword);
     if (params.available !== undefined) qs.set('available', String(params.available));
+    if (params.sort) qs.set('sort', params.sort);
     const query = qs.toString();
     return serverApiFetch<PaginatedData<ProductDto>>(`/products${query ? `?${query}` : ''}`);
 }

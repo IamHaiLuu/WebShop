@@ -1,5 +1,5 @@
-import { Prisma, RoleCodeEnum } from '@prisma/client';
-import { RoleCode, UserDto } from '@webshop/contracts';
+import { Prisma, RoleCodeEnum, UserAddress } from '@prisma/client';
+import { RoleCode, UserAddressDto, UserDto } from '@webshop/contracts';
 
 export type UserWithRolesAndMedia = Prisma.UserGetPayload<{
     include: {
@@ -59,4 +59,19 @@ export function toUserDto(user: UserWithRolesAndMedia): UserDto {
 
 export function toPrismaRoleCode(role: RoleCode): RoleCodeEnum {
     return role as unknown as RoleCodeEnum;
+}
+
+export function toUserAddressDto(address: UserAddress): UserAddressDto {
+    return {
+        id: address.id,
+        label: address.label,
+        recipientName: address.recipientName,
+        phone: address.phone,
+        address: address.address,
+        country: address.country,
+        postalCode: address.postalCode,
+        isDefault: address.isDefault,
+        createdAt: address.createdAt.toISOString(),
+        updatedAt: address.updatedAt.toISOString(),
+    };
 }

@@ -1,6 +1,7 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
+import { useRouter } from 'next/navigation';
 import { ProductDetailDto } from '@webshop/contracts';
 import { formatUsdPrice } from '@webshop/shared-utils';
 import { PageHeaderBanner } from '../../components/shared/PageHeaderBanner';
@@ -8,33 +9,61 @@ import { ProductCard } from '../../components/shared/ProductCard';
 import { handleProductImageError, resolveBackendDetailUrl } from '../../lib/media-url';
 import { useCartActions } from '../cart/useCart';
 import { useWishlistActions } from '../cart/useWishlist';
-import { useProductDetailQuery } from './useCatalog';
+import { useProductDetailQuery, useProductReviewsQuery } from './useCatalog';
+import { ProductReviewsSection } from './ProductReviewsSection';
 
 export function ProductDetailView({ initialProduct }: { initialProduct: ProductDetailDto }) {
+    const router = useRouter();
     const [activeTab, setActiveTab] = useState<'description' | 'reviews'>('description');
+    const [quantity, setQuantity] = useState<number>(1);
     const [lightboxOpen, setLightboxOpen] = useState(false);
+    const lightboxRef = useRef<HTMLDialogElement>(null);
 
-    const { addAndGoToCart } = useCartActions();
+    const { addAndGoToCart, addAndCheckout, isPending: cartPending } = useCartActions();
     const { isFavorite, toggleFavorite } = useWishlistActions();
     const { data: item } = useProductDetailQuery(initialProduct);
+    const { data: reviewsData } = useProductReviewsQuery(initialProduct.id);
 
     useEffect(() => {
-        if (!lightboxOpen) return;
-        const onKeyDown = (e: KeyboardEvent) => {
-            if (e.key === 'Escape') {
-                setLightboxOpen(false);
-            }
-        };
-        window.addEventListener('keydown', onKeyDown);
-        return () => window.removeEventListener('keydown', onKeyDown);
+        const dialog = lightboxRef.current;
+        if (!dialog) return;
+        if (lightboxOpen && !dialog.open) {
+            dialog.showModal();
+        } else if (!lightboxOpen && dialog.open) {
+            dialog.close();
+        }
     }, [lightboxOpen]);
 
     const favorited = isFavorite(item.id);
     const inStock = item.available && item.quantity > 0;
+    const maxQty = Math.max(1, item.quantity);
+    const safeQty = Math.min(Math.max(1, quantity), maxQty);
     const detailImageSrc = resolveBackendDetailUrl(item);
+
+    const totalReviews = reviewsData?.totalReviews ?? 0;
+    const avgStars = totalReviews > 0 ? Math.round(reviewsData?.averageRating ?? 5) : 5;
 
     return (
         <>
+            <style>{`
+                dialog.product-lightbox-dialog {
+                    border: 0;
+                    padding: 12px;
+                    background: transparent;
+                    max-width: 92vw;
+                    max-height: 92vh;
+                    overflow: visible;
+                }
+                dialog.product-lightbox-dialog:modal {
+                    overscroll-behavior: contain;
+                }
+                dialog.product-lightbox-dialog::backdrop {
+                    overflow: hidden;
+                    overscroll-behavior: contain;
+                    background: rgba(0, 0, 0, 0.82);
+                }
+            `}</style>
+
             <PageHeaderBanner title="Product Details" breadcrumbCurrent="Product Details" />
 
             <section className="product-area product-single-area">
@@ -97,32 +126,39 @@ export function ProductDetailView({ initialProduct }: { initialProduct: ProductD
                                                     </span>
                                                 )}
                                             </div>
-                                            <div className="rating-box-wrap">
+                                            <div className="rating-box-wrap d-flex align-items-center gap-2">
                                                 <div
                                                     className="rating-box"
-                                                    aria-label="5 trên 5 sao"
+                                                    aria-label={`${avgStars} trên 5 sao`}
                                                 >
-                                                    <i
-                                                        className="fa fa-star"
-                                                        aria-hidden="true"
-                                                    ></i>{' '}
-                                                    <i
-                                                        className="fa fa-star"
-                                                        aria-hidden="true"
-                                                    ></i>{' '}
-                                                    <i
-                                                        className="fa fa-star"
-                                                        aria-hidden="true"
-                                                    ></i>{' '}
-                                                    <i
-                                                        className="fa fa-star"
-                                                        aria-hidden="true"
-                                                    ></i>{' '}
-                                                    <i
-                                                        className="fa fa-star"
-                                                        aria-hidden="true"
-                                                    ></i>
+                                                    {[1, 2, 3, 4, 5].map((star) => (
+                                                        <i
+                                                            key={star}
+                                                            className={
+                                                                star <= avgStars
+                                                                    ? 'fa fa-star'
+                                                                    : 'fa fa-star-o'
+                                                            }
+                                                            aria-hidden="true"
+                                                        ></i>
+                                                    ))}
                                                 </div>
+                                                <button
+                                                    type="button"
+                                                    className="btn btn-link btn-sm p-0 text-muted text-decoration-underline"
+                                                    onClick={() => {
+                                                        setActiveTab('reviews');
+                                                        document
+                                                            .getElementById('ReviewTab')
+                                                            ?.scrollIntoView({
+                                                                behavior: 'smooth',
+                                                            });
+                                                    }}
+                                                >
+                                                    {totalReviews > 0
+                                                        ? `${reviewsData?.averageRating.toFixed(1)}/5 (${totalReviews} đánh giá)`
+                                                        : 'Viết đánh giá đầu tiên'}
+                                                </button>
                                             </div>
                                             <p>
                                                 Sản phẩm thuộc nhóm{' '}
@@ -132,6 +168,66 @@ export function ProductDetailView({ initialProduct }: { initialProduct: ProductD
                                                 dụng hằng ngày. Mỗi đơn hàng đều được kiểm tra kỹ
                                                 trước khi đóng gói và hỗ trợ đổi trả minh bạch.
                                             </p>
+
+                                            {inStock && (
+                                                <div className="d-flex align-items-center gap-2 mb-3">
+                                                    <label
+                                                        htmlFor="detail-qty-input"
+                                                        className="fw-bold small mb-0"
+                                                    >
+                                                        Số lượng:
+                                                    </label>
+                                                    <div
+                                                        className="input-group"
+                                                        style={{ width: 132 }}
+                                                    >
+                                                        <button
+                                                            type="button"
+                                                            className="btn btn-outline-secondary btn-sm"
+                                                            aria-label="Giảm số lượng"
+                                                            disabled={safeQty <= 1}
+                                                            onClick={() =>
+                                                                setQuantity((q) =>
+                                                                    Math.max(1, q - 1),
+                                                                )
+                                                            }
+                                                        >
+                                                            −
+                                                        </button>
+                                                        <input
+                                                            id="detail-qty-input"
+                                                            type="number"
+                                                            min={1}
+                                                            max={maxQty}
+                                                            step={1}
+                                                            value={safeQty}
+                                                            onChange={(e) => {
+                                                                const n = Number(e.target.value);
+                                                                if (Number.isInteger(n) && n >= 1) {
+                                                                    setQuantity(
+                                                                        Math.min(n, maxQty),
+                                                                    );
+                                                                }
+                                                            }}
+                                                            className="form-control form-control-sm text-center"
+                                                        />
+                                                        <button
+                                                            type="button"
+                                                            className="btn btn-outline-secondary btn-sm"
+                                                            aria-label="Tăng số lượng"
+                                                            disabled={safeQty >= maxQty}
+                                                            onClick={() =>
+                                                                setQuantity((q) =>
+                                                                    Math.min(maxQty, q + 1),
+                                                                )
+                                                            }
+                                                        >
+                                                            +
+                                                        </button>
+                                                    </div>
+                                                </div>
+                                            )}
+
                                             <div className="product-action-simple">
                                                 <div className="product-wishlist">
                                                     <a
@@ -165,13 +261,32 @@ export function ProductDetailView({ initialProduct }: { initialProduct: ProductD
                                                         aria-disabled={!inStock}
                                                         onClick={(e) => {
                                                             e.preventDefault();
-                                                            if (inStock) {
-                                                                void addAndGoToCart(item.id);
+                                                            if (inStock && !cartPending) {
+                                                                void addAndGoToCart(
+                                                                    item.id,
+                                                                    safeQty,
+                                                                );
                                                             }
                                                         }}
                                                     >
                                                         {inStock ? 'Add to cart' : 'Out of stock'}
                                                     </a>
+                                                    {inStock && (
+                                                        <button
+                                                            type="button"
+                                                            className="btn-buy-now"
+                                                            disabled={cartPending}
+                                                            onClick={() =>
+                                                                void addAndCheckout(
+                                                                    item.id,
+                                                                    safeQty,
+                                                                    router,
+                                                                )
+                                                            }
+                                                        >
+                                                            Mua ngay
+                                                        </button>
+                                                    )}
                                                 </div>
                                                 <div className="social-sharing">
                                                     <span>Share:</span>
@@ -255,7 +370,7 @@ export function ProductDetailView({ initialProduct }: { initialProduct: ProductD
                                                 setActiveTab('reviews');
                                             }}
                                         >
-                                            Reviews
+                                            Reviews ({totalReviews})
                                         </a>
                                     </li>
                                 </ul>
@@ -284,70 +399,7 @@ export function ProductDetailView({ initialProduct }: { initialProduct: ProductD
                                             id="reviews"
                                             role="tabpanel"
                                         >
-                                            <div className="product-review-content">
-                                                <div className="review-content-header">
-                                                    <h3>Customer Reviews</h3>
-                                                </div>
-                                                <div className="reviews-form-area show">
-                                                    <h4 className="title">Write a review</h4>
-                                                    <div className="reviews-form-content">
-                                                        <form onSubmit={(e) => e.preventDefault()}>
-                                                            <div className="row">
-                                                                <div className="col-md-12">
-                                                                    <div className="form-group">
-                                                                        <label htmlFor="for_name">
-                                                                            Name
-                                                                        </label>
-                                                                        <input
-                                                                            id="for_name"
-                                                                            className="form-control"
-                                                                            type="text"
-                                                                            autoComplete="name"
-                                                                            placeholder="Enter your name"
-                                                                        />
-                                                                    </div>
-                                                                </div>
-                                                                <div className="col-md-12">
-                                                                    <div className="form-group">
-                                                                        <label htmlFor="for_email">
-                                                                            Email
-                                                                        </label>
-                                                                        <input
-                                                                            id="for_email"
-                                                                            className="form-control"
-                                                                            type="email"
-                                                                            autoComplete="email"
-                                                                            placeholder="john.smith@example.com"
-                                                                        />
-                                                                    </div>
-                                                                </div>
-                                                                <div className="col-md-12">
-                                                                    <div className="form-group">
-                                                                        <label htmlFor="for_comment">
-                                                                            Content
-                                                                        </label>
-                                                                        <textarea
-                                                                            id="for_comment"
-                                                                            className="form-control"
-                                                                            placeholder="Write your comments here"
-                                                                        ></textarea>
-                                                                    </div>
-                                                                </div>
-                                                                <div className="col-md-12">
-                                                                    <div className="form-submit-btn">
-                                                                        <button
-                                                                            type="submit"
-                                                                            className="btn-submit"
-                                                                        >
-                                                                            Post comment
-                                                                        </button>
-                                                                    </div>
-                                                                </div>
-                                                            </div>
-                                                        </form>
-                                                    </div>
-                                                </div>
-                                            </div>
+                                            <ProductReviewsSection productId={item.id} />
                                         </div>
                                     )}
                                 </div>
@@ -376,31 +428,41 @@ export function ProductDetailView({ initialProduct }: { initialProduct: ProductD
                 </div>
             </section>
 
-            {lightboxOpen && (
-                <div
-                    role="dialog"
-                    aria-modal="true"
-                    aria-label={item.name}
-                    onClick={() => setLightboxOpen(false)}
-                    style={{
-                        position: 'fixed',
-                        inset: 0,
-                        backgroundColor: 'rgba(0,0,0,0.85)',
-                        display: 'flex',
-                        alignItems: 'center',
-                        justifyContent: 'center',
-                        zIndex: 100000,
-                        padding: 24,
-                    }}
-                >
+            <dialog
+                ref={lightboxRef}
+                className="product-lightbox-dialog"
+                aria-label={item.name}
+                onClose={() => setLightboxOpen(false)}
+                onClick={(e) => {
+                    const rect = e.currentTarget.getBoundingClientRect();
+                    const clickedOutside =
+                        e.clientX < rect.left ||
+                        e.clientX > rect.right ||
+                        e.clientY < rect.top ||
+                        e.clientY > rect.bottom;
+                    if (clickedOutside) {
+                        setLightboxOpen(false);
+                    }
+                }}
+            >
+                <div className="position-relative text-center">
+                    <button
+                        type="button"
+                        className="btn btn-light btn-sm position-absolute top-0 end-0 m-2"
+                        aria-label="Đóng ảnh phóng to"
+                        autoFocus
+                        onClick={() => setLightboxOpen(false)}
+                    >
+                        ✕
+                    </button>
                     <img
                         src={detailImageSrc}
                         alt={item.name}
                         onError={handleProductImageError}
-                        style={{ maxHeight: '85vh', maxWidth: '90vw', borderRadius: 4 }}
+                        style={{ maxHeight: '84vh', maxWidth: '88vw', borderRadius: 4 }}
                     />
                 </div>
-            )}
+            </dialog>
         </>
     );
 }

@@ -768,3 +768,115 @@ export const contactFormSchema = z.object({
     phone: z.string().trim().max(30),
     message: z.string().trim().min(3, 'Vui lòng nhập nội dung tin nhắn').max(5000),
 });
+
+// ============================================================================
+// Customer Self-Service Contracts (Profile, Address Book, Reviews, Order Track)
+// ============================================================================
+
+export type ProductSortOption = 'id_asc' | 'newest' | 'price_asc' | 'price_desc';
+
+export interface UserAddressDto {
+    id: string;
+    label: string;
+    recipientName: string;
+    phone: string;
+    address: string;
+    country: string;
+    postalCode: string;
+    isDefault: boolean;
+    createdAt: string;
+    updatedAt: string;
+}
+
+export interface CreateUserAddressPayload {
+    label?: string;
+    recipientName: string;
+    phone?: string;
+    address: string;
+    country?: string;
+    postalCode?: string;
+    isDefault?: boolean;
+}
+
+export type UpdateUserAddressPayload = Partial<CreateUserAddressPayload>;
+
+export interface UpdateMyProfilePayload {
+    fullname?: string;
+    email?: string;
+    avatarMediaId?: string | null;
+}
+
+export interface ProductReviewDto {
+    id: string;
+    productId: number;
+    userId: number;
+    authorName: string;
+    authorUsername: string;
+    authorAvatarUrl: string;
+    rating: number;
+    comment: string;
+    verifiedPurchase: boolean;
+    createdAt: string;
+    updatedAt: string;
+}
+
+export interface ProductReviewsResponseDto {
+    productId: number;
+    averageRating: number;
+    totalReviews: number;
+    ratingBreakdown: Record<1 | 2 | 3 | 4 | 5, number>;
+    items: ProductReviewDto[];
+}
+
+export interface UpsertProductReviewPayload {
+    rating: number;
+    comment: string;
+}
+
+export interface PublicOrderTrackingDto {
+    orderCode: string;
+    orderStatus: OrderStatus;
+    paymentStatus: PaymentStatus;
+    trackingCode: string | null;
+    country: string | null;
+    totalAmountUsd: string;
+    totalAmountVnd: string | null;
+    itemCount: number;
+    createdAt: string;
+    reservationExpiresAt: string | null;
+    cancelReason: OrderCancelReason | null;
+    items: Array<{
+        productName: string;
+        quantity: number;
+        unitPriceUsd: string;
+    }>;
+}
+
+export const updateProfileSchema = z.object({
+    fullname: z.string().trim().min(1, 'Họ tên không được để trống').max(120),
+    email: z.string().trim().email('Email không đúng định dạng').max(150),
+});
+
+export const userAddressSchema = z.object({
+    label: z.string().trim().min(1, 'Vui lòng nhập nhãn địa chỉ').max(60).default('Nhà riêng'),
+    recipientName: z.string().trim().min(1, 'Vui lòng nhập tên người nhận').max(120),
+    phone: z.string().trim().max(30).default(''),
+    address: z.string().trim().min(3, 'Vui lòng nhập địa chỉ giao hàng chi tiết').max(255),
+    country: z.string().trim().min(1).max(80).default('Vietnam'),
+    postalCode: z.string().trim().max(30).default(''),
+    isDefault: z.boolean().default(false),
+});
+
+export const productReviewSchema = z.object({
+    rating: z.coerce.number().int().min(1, 'Vui lòng chọn số sao').max(5),
+    comment: z
+        .string()
+        .trim()
+        .min(3, 'Vui lòng nhập nhận xét tối thiểu 3 ký tự')
+        .max(2000, 'Nhận xét tối đa 2000 ký tự'),
+});
+
+export const orderTrackSchema = z.object({
+    orderCode: z.string().trim().min(4, 'Vui lòng nhập mã đơn hàng (VD: WS-...)').max(40),
+    email: z.string().trim().email('Vui lòng nhập email đặt hàng hợp lệ').max(150),
+});

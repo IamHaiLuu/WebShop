@@ -1,13 +1,27 @@
-import { BadRequestException, Injectable, NotFoundException, Optional } from '@nestjs/common';
-import { InventoryTxTypeEnum, Prisma } from '@prisma/client';
-import { PaginatedData, ProductDetailDto, ProductDto } from '@webshop/contracts';
+import {
+    BadRequestException,
+    ForbiddenException,
+    Injectable,
+    NotFoundException,
+    Optional,
+} from '@nestjs/common';
+import { InventoryTxTypeEnum, OrderStatusEnum, PaymentStatusEnum, Prisma } from '@prisma/client';
+import {
+    PaginatedData,
+    ProductDetailDto,
+    ProductDto,
+    ProductReviewDto,
+    ProductReviewsResponseDto,
+    RoleCode,
+} from '@webshop/contracts';
 import { removeVietnameseAccents } from '@webshop/shared-utils';
 import { PrismaService } from '../../../../infrastructure/prisma/prisma.service';
 import { RedisService } from '../../../../infrastructure/redis/redis.service';
 import { type AuthenticatedSessionUser } from '../../../../common/decorators/auth.decorators';
 import { AuditLogsService } from '../../../audit-logs/audit-logs.module';
 import { AppSettingsService } from '../../../app-settings/app-settings.module';
-import { CreateProductDto, UpdateProductDto } from '../dto/products.dto';
+import { resolveUserAvatarUrl } from '../../../users/infrastructure/mappers/user.mapper';
+import { CreateProductDto, UpdateProductDto, UpsertProductReviewDto } from '../dto/products.dto';
 import { toProductDto } from '../../infrastructure/mappers/product.mapper';
 
 const PRODUCT_LIST_CACHE_TTL = 600; // 10 min
@@ -503,5 +517,173 @@ export class ProductsService {
         });
 
         return toProductDto(restored);
+    }
+
+    async listReviews(productId: number): Promise<ProductReviewsResponseDto> {
+        const product = await this.prisma.product.findFirst({
+            where: { id: productId, deletedAt: null },
+            select: { id: true },
+        });
+        if (!product) {
+            throw new NotFoundException('Không tìm thấy sản phẩm.');
+        }
+
+        const rows = await this.prisma.productReview.findMany({
+            where: { productId },
+            orderBy: { createdAt: 'desc' },
+            include: {
+                user: {
+                    select: {
+                        id: true,
+                        username: true,
+                        fullname: true,
+                        avatarMediaId: true,
+                        legacyPhotoUrl: true,
+                    },
+                },
+            },
+            take: 100,
+        });
+
+        const breakdown: Record<1 | 2 | 3 | 4 | 5, number> = { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0 };
+        let sum = 0;
+        const items: ProductReviewDto[] = rows.map((r) => {
+            const clamped = Math.min(5, Math.max(1, r.rating)) as 1 | 2 | 3 | 4 | 5;
+            breakdown[clamped] += 1;
+            sum += clamped;
+            return {
+                id: r.id,
+                productId: r.productId,
+                userId: r.userId,
+                authorName: r.user.fullname,
+                authorUsername: r.user.username,
+                authorAvatarUrl: resolveUserAvatarUrl(r.user),
+                rating: clamped,
+                comment: r.comment,
+                verifiedPurchase: r.verifiedPurchase,
+                createdAt: r.createdAt.toISOString(),
+                updatedAt: r.updatedAt.toISOString(),
+            };
+        });
+
+        const totalReviews = items.length;
+        const averageRating = totalReviews > 0 ? Math.round((sum / totalReviews) * 10) / 10 : 0;
+
+        return {
+            productId,
+            averageRating,
+            totalReviews,
+            ratingBreakdown: breakdown,
+            items,
+        };
+    }
+
+    async upsertReview(
+        productId: number,
+        dto: UpsertProductReviewDto,
+        actor: AuthenticatedSessionUser,
+        ipAddress?: string,
+    ): Promise<ProductReviewDto> {
+        const product = await this.prisma.product.findFirst({
+            where: { id: productId, deletedAt: null },
+            select: { id: true },
+        });
+        if (!product) {
+            throw new NotFoundException('Không tìm thấy sản phẩm.');
+        }
+
+        const purchased = await this.prisma.orderItem.findFirst({
+            where: {
+                productId,
+                order: {
+                    userId: actor.userId,
+                    paymentStatus: PaymentStatusEnum.PAID,
+                    orderStatus: { not: OrderStatusEnum.CANCELLED },
+                },
+            },
+            select: { id: true },
+        });
+
+        const saved = await this.prisma.productReview.upsert({
+            where: { productId_userId: { productId, userId: actor.userId } },
+            update: {
+                rating: dto.rating,
+                comment: dto.comment.trim(),
+                verifiedPurchase: Boolean(purchased),
+            },
+            create: {
+                productId,
+                userId: actor.userId,
+                rating: dto.rating,
+                comment: dto.comment.trim(),
+                verifiedPurchase: Boolean(purchased),
+            },
+            include: {
+                user: {
+                    select: {
+                        id: true,
+                        username: true,
+                        fullname: true,
+                        avatarMediaId: true,
+                        legacyPhotoUrl: true,
+                    },
+                },
+            },
+        });
+
+        await this.auditLogs.record({
+            actorUserId: actor.userId,
+            action: 'PRODUCT_REVIEW_SUBMITTED',
+            entityType: 'ProductReview',
+            entityId: saved.id,
+            metadata: { productId, rating: saved.rating, verifiedPurchase: saved.verifiedPurchase },
+            ipAddress,
+        });
+
+        return {
+            id: saved.id,
+            productId: saved.productId,
+            userId: saved.userId,
+            authorName: saved.user.fullname,
+            authorUsername: saved.user.username,
+            authorAvatarUrl: resolveUserAvatarUrl(saved.user),
+            rating: saved.rating,
+            comment: saved.comment,
+            verifiedPurchase: saved.verifiedPurchase,
+            createdAt: saved.createdAt.toISOString(),
+            updatedAt: saved.updatedAt.toISOString(),
+        };
+    }
+
+    async deleteReview(
+        productId: number,
+        reviewId: string,
+        actor: AuthenticatedSessionUser,
+        ipAddress?: string,
+    ): Promise<{ deleted: true }> {
+        const existing = await this.prisma.productReview.findFirst({
+            where: { id: reviewId, productId },
+        });
+        if (!existing) {
+            throw new NotFoundException('Không tìm thấy đánh giá sản phẩm.');
+        }
+
+        const isAdminOrStaff =
+            actor.roles.includes(RoleCode.ADMIN) || actor.roles.includes(RoleCode.STAFF);
+        if (!isAdminOrStaff && existing.userId !== actor.userId) {
+            throw new ForbiddenException('Bạn chỉ có thể xóa đánh giá của chính mình.');
+        }
+
+        await this.prisma.productReview.delete({ where: { id: reviewId } });
+        await this.auditLogs.record({
+            actorUserId: actor.userId,
+            action: 'PRODUCT_REVIEW_DELETED',
+            entityType: 'ProductReview',
+            entityId: reviewId,
+            metadata: { productId, authorUserId: existing.userId },
+            ipAddress,
+        });
+
+        return { deleted: true };
     }
 }

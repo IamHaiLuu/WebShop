@@ -108,6 +108,8 @@ model User {
   auditLogs             AuditLog[]             @relation("AuditActor")
   inventoryTransactions InventoryTransaction[] @relation("InventoryActor")
   uploadedMedia         Media[]                @relation("MediaUploader")
+  addresses             UserAddress[]
+  reviews               ProductReview[]
 
   @@index([email])
   @@index([deletedAt])
@@ -241,6 +243,7 @@ model Product {
   wishlistItems         WishlistItem[]
   orderItems            OrderItem[]
   inventoryTransactions InventoryTransaction[]
+  reviews               ProductReview[]
 
   @@index([categoryId, available, deletedAt])
   @@index([normalizedName])
@@ -484,4 +487,41 @@ model NewsletterSubscriber {
   updatedAt DateTime @updatedAt @map("updated_at")
 
   @@map("newsletter_subscribers")
+}
+
+model UserAddress {
+  id            String   @id @default(uuid()) @db.Uuid
+  userId        Int      @map("user_id")
+  label         String   @default("Nhà riêng") @db.VarChar(60)
+  recipientName String   @map("recipient_name") @db.VarChar(120)
+  phone         String   @default("") @db.VarChar(30)
+  address       String   @db.VarChar(255)
+  country       String   @default("Vietnam") @db.VarChar(80)
+  postalCode    String   @default("") @map("postal_code") @db.VarChar(30)
+  isDefault     Boolean  @default(false) @map("is_default")
+  createdAt     DateTime @default(now()) @map("created_at")
+  updatedAt     DateTime @updatedAt @map("updated_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, isDefault])
+  @@map("user_addresses")
+}
+
+model ProductReview {
+  id               String   @id @default(uuid()) @db.Uuid
+  productId        Int      @map("product_id")
+  userId           Int      @map("user_id")
+  rating           Int
+  comment          String   @db.VarChar(2000)
+  verifiedPurchase Boolean  @default(false) @map("verified_purchase")
+  createdAt        DateTime @default(now()) @map("created_at")
+  updatedAt        DateTime @updatedAt @map("updated_at")
+
+  product Product @relation(fields: [productId], references: [id], onDelete: Cascade)
+  user    User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([productId, userId])
+  @@index([productId, createdAt])
+  @@map("product_reviews")
 }

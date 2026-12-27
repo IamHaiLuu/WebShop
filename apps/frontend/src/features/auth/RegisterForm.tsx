@@ -8,6 +8,7 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { registerSchema } from '@webshop/contracts';
 import { z } from 'zod';
 import { PageHeaderBanner } from '../../components/shared/PageHeaderBanner';
+import { PasswordInputField } from '../../components/shared/PasswordInputField';
 import { ApiClientError } from '../../lib/api-client';
 import { useAuthMutations } from './useAuth';
 
@@ -117,10 +118,9 @@ export function RegisterForm() {
                                                     >
                                                         Password
                                                     </label>
-                                                    <input
+                                                    <PasswordInputField
                                                         id="reg-password"
                                                         className="form-control"
-                                                        type="password"
                                                         autoComplete="new-password"
                                                         placeholder="Enter your password"
                                                         required

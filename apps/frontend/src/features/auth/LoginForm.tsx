@@ -8,6 +8,7 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { loginSchema } from '@webshop/contracts';
 import { z } from 'zod';
 import { PageHeaderBanner } from '../../components/shared/PageHeaderBanner';
+import { PasswordInputField } from '../../components/shared/PasswordInputField';
 import { ApiClientError } from '../../lib/api-client';
 import { useToastStore } from '../../stores/toast.store';
 import { useAuthMutations, useAuthSession } from './useAuth';
@@ -106,10 +107,9 @@ export function LoginForm() {
                                                     >
                                                         Mật khẩu
                                                     </label>
-                                                    <input
+                                                    <PasswordInputField
                                                         id="login-password"
                                                         className="form-control mb-1"
-                                                        type="password"
                                                         autoComplete="current-password"
                                                         placeholder="Nhập mật khẩu"
                                                         required

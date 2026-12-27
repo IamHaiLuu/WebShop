@@ -1,11 +1,12 @@
 'use client';
 
-import React from 'react';
+import React, { useState } from 'react';
 import Link from 'next/link';
 import { PageHeaderBanner } from '../../components/shared/PageHeaderBanner';
 import { ProductCard } from '../../components/shared/ProductCard';
 import { ListLoadErrorState } from '../../components/shared/ListLoadErrorState';
 import { useAuthSession } from '../auth/useAuth';
+import { useCartActions } from './useCart';
 import { useWishlist, useWishlistActions } from './useWishlist';
 
 export function FavoritesView() {
@@ -13,8 +14,24 @@ export function FavoritesView() {
     const isAuthenticated = Boolean(session?.authenticated);
     const { data: wishlist, isLoading, isError, error, refetch } = useWishlist(isAuthenticated);
     const { removeFromFavorites } = useWishlistActions();
+    const { addBatchToCart } = useCartActions();
+    const [addingAll, setAddingAll] = useState(false);
 
     const items = isAuthenticated ? (wishlist?.items ?? []) : [];
+    const inStockItems = items.filter((p) => p.available && p.quantity > 0);
+
+    const handleAddAllToCart = async () => {
+        if (addingAll || inStockItems.length === 0) return;
+        setAddingAll(true);
+        try {
+            await addBatchToCart(
+                inStockItems.map((p) => ({ productId: p.id, quantity: 1 })),
+                '/cart/view',
+            );
+        } finally {
+            setAddingAll(false);
+        }
+    };
 
     return (
         <>
@@ -36,17 +53,42 @@ export function FavoritesView() {
                                     onRetry={() => void refetch()}
                                 />
                             ) : items.length > 0 ? (
-                                <div className="row">
-                                    {items.map((product) => (
-                                        <div className="col-md-3" key={product.id}>
-                                            <ProductCard
-                                                product={product}
-                                                showStockBadge
-                                                onRemoveWishlist={removeFromFavorites}
-                                            />
-                                        </div>
-                                    ))}
-                                </div>
+                                <>
+                                    <div className="d-flex flex-wrap justify-content-between align-items-center mb-3 gap-2">
+                                        <span className="text-muted small">
+                                            Đang lưu <strong>{items.length}</strong> sản phẩm (
+                                            <strong>{inStockItems.length}</strong> sản phẩm còn
+                                            hàng)
+                                        </span>
+                                        {inStockItems.length > 0 && (
+                                            <button
+                                                type="button"
+                                                className="btn-theme px-3 py-2 border-0"
+                                                disabled={addingAll}
+                                                onClick={() => void handleAddAllToCart()}
+                                            >
+                                                <i
+                                                    className="zmdi zmdi-shopping-cart me-1"
+                                                    aria-hidden="true"
+                                                ></i>
+                                                {addingAll
+                                                    ? 'Đang thêm vào giỏ...'
+                                                    : `Thêm tất cả còn hàng vào giỏ (${inStockItems.length})`}
+                                            </button>
+                                        )}
+                                    </div>
+                                    <div className="row">
+                                        {items.map((product) => (
+                                            <div className="col-md-3" key={product.id}>
+                                                <ProductCard
+                                                    product={product}
+                                                    showStockBadge
+                                                    onRemoveWishlist={removeFromFavorites}
+                                                />
+                                            </div>
+                                        ))}
+                                    </div>
+                                </>
                             ) : (
                                 <div className="text-center py-5">
                                     <div className="mb-4">

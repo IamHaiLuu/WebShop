@@ -4,7 +4,11 @@ import {
     PaginatedData,
     ProductDetailDto,
     ProductDto,
+    ProductReviewDto,
+    ProductReviewsResponseDto,
+    ProductSortOption,
     SiteSettingsDto,
+    UpsertProductReviewPayload,
 } from '@webshop/contracts';
 import { apiFetch, type ApiFetchOptions } from '../lib/api-client';
 
@@ -37,6 +41,7 @@ export const catalogApi = {
             categoryId?: string;
             keyword?: string;
             available?: boolean;
+            sort?: ProductSortOption;
         } = {},
         options?: ApiFetchOptions,
     ) => {
@@ -46,6 +51,7 @@ export const catalogApi = {
         if (params.categoryId) qs.set('categoryId', params.categoryId);
         if (params.keyword) qs.set('keyword', params.keyword);
         if (params.available !== undefined) qs.set('available', String(params.available));
+        if (params.sort) qs.set('sort', params.sort);
         const query = qs.toString();
         return apiFetch<PaginatedData<ProductDto>>(`/products${query ? `?${query}` : ''}`, options);
     },
@@ -54,6 +60,24 @@ export const catalogApi = {
         apiFetch<ProductDetailDto>(`/products/${encodeURIComponent(String(id))}`, {
             cache: 'no-store',
         }),
+
+    getProductReviews: (productId: number | string) =>
+        apiFetch<ProductReviewsResponseDto>(
+            `/products/${encodeURIComponent(String(productId))}/reviews`,
+            { cache: 'no-store' },
+        ),
+
+    upsertProductReview: (productId: number | string, payload: UpsertProductReviewPayload) =>
+        apiFetch<ProductReviewDto>(`/products/${encodeURIComponent(String(productId))}/reviews`, {
+            method: 'POST',
+            body: payload,
+        }),
+
+    deleteProductReview: (productId: number | string, reviewId: string) =>
+        apiFetch<{ deleted: boolean }>(
+            `/products/${encodeURIComponent(String(productId))}/reviews/${encodeURIComponent(reviewId)}`,
+            { method: 'DELETE' },
+        ),
 
     createProduct: (payload: {
         name: string;

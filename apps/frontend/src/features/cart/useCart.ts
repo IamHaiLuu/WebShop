@@ -90,16 +90,68 @@ export function useCartActions() {
             if (!ensureLoggedIn()) return;
             addMutation.mutate({ productId, quantity });
         },
-        addAndGoToCart: async (productId: number) => {
+        addAndGoToCart: async (productId: number, quantity = 1) => {
             if (!ensureLoggedIn()) return;
             try {
-                const updatedCart = await addMutation.mutateAsync({ productId, quantity: 1 });
+                const updatedCart = await addMutation.mutateAsync({ productId, quantity });
                 syncCartQueries(updatedCart);
                 setTimeout(() => {
                     router.push('/cart/view');
-                }, 600);
+                }, 400);
             } catch {
                 // handled in onError
+            }
+        },
+        addAndCheckout: async (
+            productId: number,
+            quantity = 1,
+            routerOverride?: { push: (href: string) => void },
+        ) => {
+            if (!ensureLoggedIn()) return;
+            try {
+                const updatedCart = await shoppingApi.addToCart(productId, quantity);
+                syncCartQueries(updatedCart);
+                (routerOverride ?? router).push('/cart/checkout');
+            } catch (err) {
+                const msg =
+                    err instanceof ApiClientError
+                        ? err.message
+                        : 'Không thể thêm sản phẩm để mua ngay.';
+                showToast('error', msg);
+            }
+        },
+        addBatchToCart: async (
+            entries: Array<{ productId: number; quantity: number }>,
+            redirectTo?: string,
+        ) => {
+            if (!ensureLoggedIn()) return;
+            let added = 0;
+            let skipped = 0;
+            let lastCart: unknown = null;
+            for (const entry of entries) {
+                try {
+                    lastCart = await shoppingApi.addToCart(entry.productId, entry.quantity);
+                    added += 1;
+                } catch {
+                    skipped += 1;
+                }
+            }
+            if (lastCart) {
+                syncCartQueries(lastCart);
+            } else {
+                void queryClient.invalidateQueries({ queryKey: QUERY_KEYS.cart });
+            }
+            if (added > 0 && skipped === 0) {
+                showToast('success', `Đã thêm ${added} sản phẩm vào giỏ hàng!`);
+                if (redirectTo) router.push(redirectTo);
+            } else if (added > 0 && skipped > 0) {
+                showToast(
+                    'warning',
+                    `Đã thêm ${added} sản phẩm vào giỏ (${skipped} sản phẩm tạm hết hàng hoặc vượt tồn kho).`,
+                );
+                if (redirectTo) router.push(redirectTo);
+            } else {
+                showToast('error', 'Các sản phẩm này hiện đã hết hàng hoặc ngừng kinh doanh.');
             }
         },
         updateQuantity: (productId: number, quantity: number) => {

@@ -16,6 +16,7 @@ import {
     PaginatedData,
     PaymentStatus,
     RoleCode,
+    UserAddressDto,
     UserAuthorityEntryDto,
     UserDto,
 } from '@webshop/contracts';
@@ -27,8 +28,18 @@ import { type AuthenticatedSessionUser } from '../../../../common/decorators/aut
 import { PasswordHasherService } from '../../../auth/infrastructure/password-hasher.service';
 import { SessionService } from '../../../auth/infrastructure/session.service';
 import { AuditLogsService } from '../../../audit-logs/audit-logs.module';
-import { CreateUserDto, UpdateUserDto } from '../dto/users.dto';
-import { toPrismaRoleCode, toUserDto } from '../../infrastructure/mappers/user.mapper';
+import {
+    CreateUserAddressDto,
+    CreateUserDto,
+    UpdateMyProfileDto,
+    UpdateUserAddressDto,
+    UpdateUserDto,
+} from '../dto/users.dto';
+import {
+    toPrismaRoleCode,
+    toUserAddressDto,
+    toUserDto,
+} from '../../infrastructure/mappers/user.mapper';
 
 @Injectable()
 export class UsersService {
@@ -718,5 +729,170 @@ export class UsersService {
         });
 
         return { revoked: true };
+    }
+
+    async updateMyProfile(
+        actor: AuthenticatedSessionUser,
+        dto: UpdateMyProfileDto,
+        ipAddress?: string,
+    ): Promise<UserDto> {
+        const existing = await this.prisma.user.findFirst({
+            where: { id: actor.userId, deletedAt: null },
+        });
+        if (!existing) {
+            throw new NotFoundException('Không tìm thấy tài khoản.');
+        }
+
+        const nextEmail = dto.email ? dto.email.trim().toLowerCase() : undefined;
+        if (nextEmail && nextEmail !== existing.email.toLowerCase()) {
+            const dup = await this.prisma.user.findFirst({
+                where: {
+                    email: { equals: nextEmail, mode: 'insensitive' },
+                    id: { not: actor.userId },
+                },
+            });
+            if (dup) {
+                throw new ConflictException('Email này đã được tài khoản khác sử dụng.');
+            }
+        }
+
+        if (dto.avatarMediaId) {
+            const media = await this.prisma.media.findUnique({ where: { id: dto.avatarMediaId } });
+            if (!media) {
+                throw new BadRequestException('Ảnh đại diện được chọn không tồn tại.');
+            }
+        }
+
+        const updated = await this.prisma.user.update({
+            where: { id: actor.userId },
+            data: {
+                ...(dto.fullname !== undefined ? { fullname: dto.fullname.trim() } : {}),
+                ...(nextEmail !== undefined ? { email: nextEmail } : {}),
+                ...(dto.avatarMediaId !== undefined ? { avatarMediaId: dto.avatarMediaId } : {}),
+            },
+            include: { userRoles: { include: { role: true } } },
+        });
+
+        await this.auditLogs.record({
+            actorUserId: actor.userId,
+            action: 'CUSTOMER_PROFILE_UPDATED',
+            entityType: 'User',
+            entityId: actor.userId,
+            metadata: {
+                updatedFields: Object.keys(dto),
+            },
+            ipAddress,
+        });
+
+        return toUserDto(updated);
+    }
+
+    async listMyAddresses(userId: number): Promise<UserAddressDto[]> {
+        const rows = await this.prisma.userAddress.findMany({
+            where: { userId },
+            orderBy: [{ isDefault: 'desc' }, { updatedAt: 'desc' }],
+        });
+        return rows.map(toUserAddressDto);
+    }
+
+    async createMyAddress(userId: number, dto: CreateUserAddressDto): Promise<UserAddressDto> {
+        const existingCount = await this.prisma.userAddress.count({ where: { userId } });
+        if (existingCount >= 10) {
+            throw new BadRequestException(
+                'Sổ địa chỉ tối đa 10 địa chỉ. Vui lòng xóa bớt địa chỉ cũ trước khi thêm mới.',
+            );
+        }
+
+        const shouldBeDefault = Boolean(dto.isDefault) || existingCount === 0;
+
+        const created = await this.prisma.$transaction(async (tx) => {
+            if (shouldBeDefault) {
+                await tx.userAddress.updateMany({
+                    where: { userId, isDefault: true },
+                    data: { isDefault: false },
+                });
+            }
+            return tx.userAddress.create({
+                data: {
+                    userId,
+                    label: dto.label?.trim() || 'Nhà riêng',
+                    recipientName: dto.recipientName.trim(),
+                    phone: dto.phone?.trim() ?? '',
+                    address: dto.address.trim(),
+                    country: dto.country?.trim() || 'Vietnam',
+                    postalCode: dto.postalCode?.trim() ?? '',
+                    isDefault: shouldBeDefault,
+                },
+            });
+        });
+
+        return toUserAddressDto(created);
+    }
+
+    async updateMyAddress(
+        userId: number,
+        addressId: string,
+        dto: UpdateUserAddressDto,
+    ): Promise<UserAddressDto> {
+        const existing = await this.prisma.userAddress.findFirst({
+            where: { id: addressId, userId },
+        });
+        if (!existing) {
+            throw new NotFoundException('Không tìm thấy địa chỉ giao hàng.');
+        }
+
+        const updated = await this.prisma.$transaction(async (tx) => {
+            if (dto.isDefault === true) {
+                await tx.userAddress.updateMany({
+                    where: { userId, isDefault: true, id: { not: addressId } },
+                    data: { isDefault: false },
+                });
+            }
+            return tx.userAddress.update({
+                where: { id: addressId },
+                data: {
+                    ...(dto.label !== undefined ? { label: dto.label.trim() || 'Nhà riêng' } : {}),
+                    ...(dto.recipientName !== undefined
+                        ? { recipientName: dto.recipientName.trim() }
+                        : {}),
+                    ...(dto.phone !== undefined ? { phone: dto.phone.trim() } : {}),
+                    ...(dto.address !== undefined ? { address: dto.address.trim() } : {}),
+                    ...(dto.country !== undefined
+                        ? { country: dto.country.trim() || 'Vietnam' }
+                        : {}),
+                    ...(dto.postalCode !== undefined ? { postalCode: dto.postalCode.trim() } : {}),
+                    ...(dto.isDefault !== undefined ? { isDefault: dto.isDefault } : {}),
+                },
+            });
+        });
+
+        return toUserAddressDto(updated);
+    }
+
+    async deleteMyAddress(userId: number, addressId: string): Promise<{ deleted: true }> {
+        const existing = await this.prisma.userAddress.findFirst({
+            where: { id: addressId, userId },
+        });
+        if (!existing) {
+            throw new NotFoundException('Không tìm thấy địa chỉ giao hàng.');
+        }
+
+        await this.prisma.$transaction(async (tx) => {
+            await tx.userAddress.delete({ where: { id: addressId } });
+            if (existing.isDefault) {
+                const nextLatest = await tx.userAddress.findFirst({
+                    where: { userId },
+                    orderBy: { updatedAt: 'desc' },
+                });
+                if (nextLatest) {
+                    await tx.userAddress.update({
+                        where: { id: nextLatest.id },
+                        data: { isDefault: true },
+                    });
+                }
+            }
+        });
+
+        return { deleted: true };
     }
 }

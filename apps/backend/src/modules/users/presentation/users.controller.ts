@@ -5,6 +5,7 @@ import {
     Get,
     Param,
     ParseIntPipe,
+    ParseUUIDPipe,
     Patch,
     Post,
     Put,
@@ -19,7 +20,14 @@ import {
     type RequestWithAuth,
     Roles,
 } from '../../../common/decorators/auth.decorators';
-import { AssignRoleDto, CreateUserDto, UpdateUserDto } from '../application/dto/users.dto';
+import {
+    AssignRoleDto,
+    CreateUserAddressDto,
+    CreateUserDto,
+    UpdateMyProfileDto,
+    UpdateUserAddressDto,
+    UpdateUserDto,
+} from '../application/dto/users.dto';
 import { UsersService } from '../application/services/users.service';
 
 @ApiTags('Users')
@@ -51,6 +59,60 @@ export class UsersController {
     @ApiOperation({ summary: 'List user-role assignments for Admin Authorities matrix' })
     async listAuthorities(@Query('adminOnly') adminOnly?: string) {
         return this.usersService.listAuthorities(adminOnly === 'true');
+    }
+
+    @Get('me/profile')
+    @ApiOperation({ summary: 'Get authenticated customer own profile' })
+    async getMyProfile(@CurrentUser() actor: AuthenticatedSessionUser) {
+        return this.usersService.findById(actor.userId, actor);
+    }
+
+    @Patch('me/profile')
+    @ApiOperation({ summary: 'Update authenticated customer own profile (name, email, avatar)' })
+    async updateMyProfile(
+        @Body() dto: UpdateMyProfileDto,
+        @CurrentUser() actor: AuthenticatedSessionUser,
+        @Req() req: RequestWithAuth,
+    ) {
+        return this.usersService.updateMyProfile(actor, dto, req.ip);
+    }
+
+    @Get('me/addresses')
+    @ApiOperation({ summary: 'List authenticated customer saved shipping addresses' })
+    async listMyAddresses(@CurrentUser() actor: AuthenticatedSessionUser) {
+        return this.usersService.listMyAddresses(actor.userId);
+    }
+
+    @Post('me/addresses')
+    @ApiOperation({ summary: 'Create a new saved shipping address for authenticated customer' })
+    async createMyAddress(
+        @Body() dto: CreateUserAddressDto,
+        @CurrentUser() actor: AuthenticatedSessionUser,
+    ) {
+        return this.usersService.createMyAddress(actor.userId, dto);
+    }
+
+    @Patch('me/addresses/:addressId')
+    @ApiOperation({
+        summary: 'Update a saved shipping address belonging to authenticated customer',
+    })
+    async updateMyAddress(
+        @Param('addressId', ParseUUIDPipe) addressId: string,
+        @Body() dto: UpdateUserAddressDto,
+        @CurrentUser() actor: AuthenticatedSessionUser,
+    ) {
+        return this.usersService.updateMyAddress(actor.userId, addressId, dto);
+    }
+
+    @Delete('me/addresses/:addressId')
+    @ApiOperation({
+        summary: 'Delete a saved shipping address belonging to authenticated customer',
+    })
+    async deleteMyAddress(
+        @Param('addressId', ParseUUIDPipe) addressId: string,
+        @CurrentUser() actor: AuthenticatedSessionUser,
+    ) {
+        return this.usersService.deleteMyAddress(actor.userId, addressId);
     }
 
     @Roles(RoleCode.ADMIN, RoleCode.STAFF)

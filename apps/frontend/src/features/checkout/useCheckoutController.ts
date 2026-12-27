@@ -3,9 +3,12 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { UserAddressDto } from '@webshop/contracts';
 import { QUERY_KEYS } from '../../hooks/query-keys';
+import { accountApi } from '../../services/account.service';
 import { shoppingApi } from '../../services/shopping.service';
 import { useToastStore } from '../../stores/toast.store';
+import { useMyAddresses } from '../account/useAccount';
 import { useAuthSession } from '../auth/useAuth';
 import {
     buildCheckoutFingerprint,
@@ -25,8 +28,35 @@ export function useCheckoutController() {
     const [address, setAddress] = useState('');
     const [country, setCountry] = useState('Vietnam');
     const [postalCode, setPostalCode] = useState('');
+    const [selectedAddressId, setSelectedAddressId] = useState<string>('');
+    const [saveToAddressBook, setSaveToAddressBook] = useState(false);
     const [isSubmitting, setIsSubmitting] = useState(false);
     const [priceChangedNotice, setPriceChangedNotice] = useState<string | null>(null);
+    const prefilledDefaultRef = useRef(false);
+
+    const { data: savedAddresses = [] } = useMyAddresses(isAuthenticated);
+
+    useEffect(() => {
+        if (prefilledDefaultRef.current || savedAddresses.length === 0) {
+            return;
+        }
+        const defaultAddr = savedAddresses.find((a) => a.isDefault) ?? savedAddresses[0];
+        if (defaultAddr && !address.trim()) {
+            prefilledDefaultRef.current = true;
+            setSelectedAddressId(defaultAddr.id);
+            setAddress(defaultAddr.address);
+            setCountry(defaultAddr.country || 'Vietnam');
+            setPostalCode(defaultAddr.postalCode || '');
+        }
+    }, [savedAddresses, address]);
+
+    const applySavedAddress = (addr: UserAddressDto) => {
+        setSelectedAddressId(addr.id);
+        setAddress(addr.address);
+        setCountry(addr.country || 'Vietnam');
+        setPostalCode(addr.postalCode || '');
+        setSaveToAddressBook(false);
+    };
 
     // Authoritative checkout quote directly from backend (shipping fee, FX rate, line & total VND)
     const {
@@ -101,6 +131,22 @@ export function useCheckoutController() {
         let navigatingToGateway = false;
 
         try {
+            if (saveToAddressBook && session?.user) {
+                await accountApi
+                    .createMyAddress({
+                        label: 'Địa chỉ thanh toán',
+                        recipientName: session.user.fullname,
+                        address: address.trim(),
+                        country,
+                        postalCode: postalCode.trim(),
+                        isDefault: savedAddresses.length === 0,
+                    })
+                    .then(() => queryClient.invalidateQueries({ queryKey: QUERY_KEYS.myAddresses }))
+                    .catch(() => {
+                        // non-blocking convenience save
+                    });
+            }
+
             const result = await shoppingApi.checkout(
                 {
                     address: address.trim(),
@@ -171,9 +217,17 @@ export function useCheckoutController() {
         address,
         country,
         postalCode,
-        setAddress,
+        setAddress: (val: string) => {
+            setSelectedAddressId('');
+            setAddress(val);
+        },
         setCountry,
         setPostalCode,
+        savedAddresses,
+        selectedAddressId,
+        applySavedAddress,
+        saveToAddressBook,
+        setSaveToAddressBook,
         isSubmitting,
         priceChangedNotice,
         todayFormatted,

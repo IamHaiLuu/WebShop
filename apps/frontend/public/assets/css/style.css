@@ -2927,14 +2927,29 @@ section .container-fluid {
     background-color: #f76b6a;
 }
 
+.product-single-item .product-single-info .product-action-simple .payment-button {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: stretch;
+    gap: 12px;
+    margin-bottom: 20px;
+}
+
 .product-single-item .product-single-info .product-action-simple .payment-button .btn-payment {
     color: #fff;
     background-color: #222;
-    display: inline-block;
+    border: 1px solid #222;
+    border-radius: 0;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
     font-size: 14px;
     font-weight: 600;
-    padding: 12px 96px 12px;
-    margin-bottom: 20px;
+    line-height: 1;
+    height: 48px;
+    padding: 0 42px;
+    margin-bottom: 0;
+    white-space: nowrap;
     text-transform: uppercase;
     transition: all 0.3s ease-out;
     -webkit-transition: all 0.3s ease-out;
@@ -2945,6 +2960,43 @@ section .container-fluid {
 
 .product-single-item .product-single-info .product-action-simple .payment-button .btn-payment:hover {
     background-color: #f76b6a;
+    border-color: #f76b6a;
+    color: #fff;
+}
+
+.product-single-item .product-single-info .product-action-simple .payment-button .btn-buy-now {
+    color: #222;
+    background-color: #fff;
+    border: 1px solid #222;
+    border-radius: 0;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 14px;
+    font-weight: 600;
+    line-height: 1;
+    height: 48px;
+    padding: 0 32px;
+    margin-bottom: 0;
+    white-space: nowrap;
+    text-transform: uppercase;
+    cursor: pointer;
+    transition: all 0.3s ease-out;
+    -webkit-transition: all 0.3s ease-out;
+    -moz-transition: all 0.3s ease-out;
+    -ms-transition: all 0.3s ease-out;
+    -o-transition: all 0.3s ease-out;
+}
+
+.product-single-item .product-single-info .product-action-simple .payment-button .btn-buy-now:hover:not(:disabled) {
+    background-color: #f76b6a;
+    border-color: #f76b6a;
+    color: #fff;
+}
+
+.product-single-item .product-single-info .product-action-simple .payment-button .btn-buy-now:disabled {
+    opacity: 0.55;
+    cursor: not-allowed;
 }
 
 .product-single-item .product-single-info .product-action-simple .social-sharing {

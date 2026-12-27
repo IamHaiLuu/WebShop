@@ -384,4 +384,36 @@ export class NotificationsService {
             updatedAt: updated.updatedAt.toISOString(),
         };
     }
+
+    async listMyContactMessages(
+        userId: number,
+        fallbackEmail: string,
+    ): Promise<AdminContactMessageDto[]> {
+        const user = await this.prisma.user.findUnique({
+            where: { id: userId },
+            select: { email: true },
+        });
+        const normalized = (user?.email || fallbackEmail || '').trim().toLowerCase();
+        if (!normalized) {
+            return [];
+        }
+        const rows = await this.prisma.contactMessage.findMany({
+            where: { email: { equals: normalized, mode: 'insensitive' } },
+            orderBy: { createdAt: 'desc' },
+            take: 25,
+        });
+        return rows.map((r) => ({
+            id: r.id,
+            name: r.name,
+            email: r.email,
+            phone: r.phone,
+            message: r.message,
+            status: (r.status as ContactTicketStatus) ?? ContactTicketStatus.NEW,
+            staffNote: r.staffNote ?? null,
+            handledByUserId: r.handledByUserId ?? null,
+            handledAt: r.handledAt ? r.handledAt.toISOString() : null,
+            ipAddress: null,
+            createdAt: r.createdAt.toISOString(),
+        }));
+    }
 }

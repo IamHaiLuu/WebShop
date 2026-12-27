@@ -6,6 +6,7 @@ import {
     ContinuePaymentResultDto,
     MockPaymentContextDto,
     OrderDto,
+    PublicOrderTrackingDto,
     WishlistDto,
 } from '@webshop/contracts';
 import { apiFetch } from '../lib/api-client';
@@ -74,6 +75,17 @@ export const shoppingApi = {
         apiFetch<ContinuePaymentResultDto>(`/orders/${encodeURIComponent(String(id))}/pay`, {
             method: 'POST',
         }),
+
+    cancelMyPendingOrder: (id: number | string) =>
+        apiFetch<OrderDto>(`/orders/${encodeURIComponent(String(id))}/cancel`, {
+            method: 'POST',
+        }),
+
+    trackOrderPublic: (orderCode: string, email: string) =>
+        apiFetch<PublicOrderTrackingDto>(
+            `/orders/track?orderCode=${encodeURIComponent(orderCode.trim())}&email=${encodeURIComponent(email.trim())}`,
+            { cache: 'no-store' },
+        ),
 
     getMockPaymentContext: (transactionRef: string) =>
         apiFetch<MockPaymentContextDto>(`/payments/mock/${encodeURIComponent(transactionRef)}`, {

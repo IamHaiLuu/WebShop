@@ -5,6 +5,7 @@ import {
     OrderStatus,
     PaymentProviderCode,
     PaymentStatus,
+    PublicOrderTrackingDto,
 } from '@webshop/contracts';
 
 export const ORDERS_REPOSITORY = Symbol('ORDERS_REPOSITORY');
@@ -91,4 +92,9 @@ export interface OrdersRepository {
         input: { trackingCode?: string | null; internalNote?: string | null },
     ): Promise<OrderDto>;
     getValidContinuationContext(orderId: number): Promise<PendingOrderContinuationContext>;
+    cancelPendingOrderByCustomer(orderId: number, userId: number): Promise<OrderDto>;
+    findByCodeAndEmailForTracking(
+        orderCode: string,
+        email: string,
+    ): Promise<PublicOrderTrackingDto | null>;
 }

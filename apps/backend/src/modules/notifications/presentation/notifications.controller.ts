@@ -35,6 +35,14 @@ export class NotificationsController {
         return this.notificationsService.subscribeNewsletter(dto, req.ip);
     }
 
+    @Get('my-contacts')
+    @ApiOperation({
+        summary: 'List authenticated customer own submitted support inquiries & staff replies',
+    })
+    async listMyContacts(@CurrentUser() actor: AuthenticatedSessionUser) {
+        return this.notificationsService.listMyContactMessages(actor.userId, actor.email);
+    }
+
     @Roles(RoleCode.ADMIN, RoleCode.STAFF)
     @Get('contacts')
     @ApiOperation({ summary: 'List paginated customer contact inquiries (Admin & Staff)' })

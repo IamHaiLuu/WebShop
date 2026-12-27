@@ -1,23 +1,42 @@
 'use client';
 
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
+import { ProductSortOption } from '@webshop/contracts';
 import { PageHeaderBanner } from '../../components/shared/PageHeaderBanner';
 import { ProductCard } from '../../components/shared/ProductCard';
 import { ListLoadErrorState } from '../../components/shared/ListLoadErrorState';
 import { HomeCatalogPagination } from './HomeCatalogPagination';
-import { useSearchCatalogQuery } from './useCatalog';
+import { useCategories, useSearchCatalogQuery } from './useCatalog';
 
 const DEFAULT_SEARCH_PAGE_SIZE = 12;
+const VALID_SORTS: ProductSortOption[] = ['id_asc', 'newest', 'price_asc', 'price_desc'];
 
 export function SearchCatalogView() {
     const router = useRouter();
     const searchParams = useSearchParams();
+    const { data: categories = [] } = useCategories();
+
     const keyword = searchParams?.get('keyword')?.trim() || '';
     const cid = searchParams?.get('cid')?.trim() || undefined;
+    const rawSort = searchParams?.get('sort') as ProductSortOption | null;
+    const sort: ProductSortOption = rawSort && VALID_SORTS.includes(rawSort) ? rawSort : 'id_asc';
+    const availableOnly = searchParams?.get('available') === 'true';
     const rawPage = searchParams?.get('page');
     const rawSize = searchParams?.get('size');
+
+    const [draftKeyword, setDraftKeyword] = useState(keyword);
+    const [draftCid, setDraftCid] = useState(cid ?? '');
+    const [draftSort, setDraftSort] = useState<ProductSortOption>(sort);
+    const [draftAvailable, setDraftAvailable] = useState(availableOnly);
+
+    useEffect(() => {
+        setDraftKeyword(keyword);
+        setDraftCid(cid ?? '');
+        setDraftSort(sort);
+        setDraftAvailable(availableOnly);
+    }, [keyword, cid, sort, availableOnly]);
 
     const parsedPage0 = rawPage !== null ? Number(rawPage) : 0;
     const safePage0 =
@@ -32,6 +51,8 @@ export function SearchCatalogView() {
     const { data, isLoading, isError, error, refetch } = useSearchCatalogQuery({
         keyword,
         cid,
+        sort,
+        availableOnly,
         safePage0,
         safeSize,
     });
@@ -44,9 +65,22 @@ export function SearchCatalogView() {
         const qs = new URLSearchParams();
         if (keyword) qs.set('keyword', keyword);
         if (cid) qs.set('cid', cid);
+        if (sort !== 'id_asc') qs.set('sort', sort);
+        if (availableOnly) qs.set('available', 'true');
         qs.set('page', String(targetPage0));
         if (rawSize !== null) qs.set('size', String(safeSize));
         return `/search?${qs.toString()}`;
+    };
+
+    const handleApplyFilter = (e: React.FormEvent) => {
+        e.preventDefault();
+        const qs = new URLSearchParams();
+        if (draftKeyword.trim()) qs.set('keyword', draftKeyword.trim());
+        if (draftCid) qs.set('cid', draftCid);
+        if (draftSort !== 'id_asc') qs.set('sort', draftSort);
+        if (draftAvailable) qs.set('available', 'true');
+        if (rawSize !== null) qs.set('size', String(safeSize));
+        router.push(`/search${qs.toString() ? `?${qs.toString()}` : ''}`);
     };
 
     return (
@@ -60,7 +94,119 @@ export function SearchCatalogView() {
                 <div className="container">
                     <div className="row">
                         <div className="col-12">
-                            {(keyword || cid) && !isError && (
+                            <search className="d-block mb-4">
+                                <form
+                                    method="GET"
+                                    action="/search"
+                                    onSubmit={handleApplyFilter}
+                                    className="p-3 border rounded bg-light"
+                                    aria-label="Lọc và sắp xếp sản phẩm"
+                                >
+                                    <div className="row g-2 align-items-end">
+                                        <div className="col-md-4">
+                                            <label
+                                                htmlFor="search-filter-keyword"
+                                                className="form-label small fw-bold mb-1"
+                                            >
+                                                Từ khóa
+                                            </label>
+                                            <input
+                                                id="search-filter-keyword"
+                                                name="keyword"
+                                                type="search"
+                                                className="form-control form-control-sm"
+                                                placeholder="Tên sản phẩm, danh mục..."
+                                                value={draftKeyword}
+                                                onChange={(e) => setDraftKeyword(e.target.value)}
+                                            />
+                                        </div>
+                                        <div className="col-md-3">
+                                            <label
+                                                htmlFor="search-filter-category"
+                                                className="form-label small fw-bold mb-1"
+                                            >
+                                                Danh mục
+                                            </label>
+                                            <select
+                                                id="search-filter-category"
+                                                name="cid"
+                                                className="form-select form-select-sm"
+                                                value={draftCid}
+                                                onChange={(e) => setDraftCid(e.target.value)}
+                                            >
+                                                <option value="">Tất cả danh mục</option>
+                                                {categories.map((c) => (
+                                                    <option key={c.id} value={c.id}>
+                                                        {c.name}
+                                                    </option>
+                                                ))}
+                                            </select>
+                                        </div>
+                                        <div className="col-md-3">
+                                            <label
+                                                htmlFor="search-filter-sort"
+                                                className="form-label small fw-bold mb-1"
+                                            >
+                                                Sắp xếp
+                                            </label>
+                                            <select
+                                                id="search-filter-sort"
+                                                name="sort"
+                                                className="form-select form-select-sm"
+                                                value={draftSort}
+                                                onChange={(e) =>
+                                                    setDraftSort(
+                                                        e.target.value as ProductSortOption,
+                                                    )
+                                                }
+                                            >
+                                                <option value="id_asc">Mặc định</option>
+                                                <option value="newest">Mới nhất</option>
+                                                <option value="price_asc">Giá tăng dần</option>
+                                                <option value="price_desc">Giá giảm dần</option>
+                                            </select>
+                                        </div>
+                                        <div className="col-md-2 d-grid">
+                                            <button type="submit" className="btn btn-dark btn-sm">
+                                                Áp dụng lọc
+                                            </button>
+                                        </div>
+                                        <div className="col-12 mt-2 d-flex flex-wrap justify-content-between align-items-center gap-2">
+                                            <div className="form-check mb-0">
+                                                <input
+                                                    id="search-filter-avail"
+                                                    name="available"
+                                                    type="checkbox"
+                                                    className="form-check-input"
+                                                    checked={draftAvailable}
+                                                    onChange={(e) =>
+                                                        setDraftAvailable(e.target.checked)
+                                                    }
+                                                />
+                                                <label
+                                                    htmlFor="search-filter-avail"
+                                                    className="form-check-label small"
+                                                >
+                                                    Chỉ hiển thị sản phẩm đang bán
+                                                </label>
+                                            </div>
+                                            {(keyword ||
+                                                cid ||
+                                                sort !== 'id_asc' ||
+                                                availableOnly) && (
+                                                <Link
+                                                    href="/search"
+                                                    className="small text-decoration-underline text-muted"
+                                                >
+                                                    Xóa bộ lọc
+                                                </Link>
+                                            )}
+                                        </div>
+                                    </div>
+                                </form>
+                            </search>
+
+                            {(keyword || cid || sort !== 'id_asc' || availableOnly) && !isError && (
                                 <div className="search-summary mb-4 text-center">
                                     <div
                                         className="search-info p-4"
