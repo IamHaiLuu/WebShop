@@ -2,12 +2,14 @@ import { ForbiddenException, Inject, Injectable, NotFoundException } from '@nest
 import { randomBytes } from 'node:crypto';
 import {
     CheckoutResultDto,
+    ContinuePaymentResultDto,
     OrderDto,
     OrderStatus,
     PaginatedData,
     PaymentStatus,
     RoleCode,
 } from '@webshop/contracts';
+import { isVietnamCountry } from '@webshop/shared-utils';
 import { loadAppEnv } from '../../../../config/env.config';
 import type { AuthenticatedSessionUser } from '../../../../common/decorators/auth.decorators';
 import { RedisService } from '../../../../infrastructure/redis/redis.service';
@@ -18,7 +20,7 @@ import {
     ORDERS_REPOSITORY,
     type OrdersRepository,
 } from '../../domain/repositories/orders.repository';
-import { CreateCheckoutDto } from '../dto/orders.dto';
+import { ConfirmOrderRefundDto, CreateCheckoutDto } from '../dto/orders.dto';
 
 @Injectable()
 export class OrdersService {
@@ -46,13 +48,18 @@ export class OrdersService {
         const env = loadAppEnv();
         const resolvedProvider = this.paymentsService.resolveProvider(dto.provider);
         const orderCode = this.generateOrderCode();
+        const country = dto.country?.trim() || 'Vietnam';
+        const shippingFeeUsd = (
+            isVietnamCountry(country) ? env.SHIPPING_FEE_VN_USD : env.SHIPPING_FEE_INTL_USD
+        ).toFixed(2);
 
         const created = await this.ordersRepo.createCheckoutOrderAtomically({
             userId: user.userId,
             orderCode,
             address: dto.address.trim(),
-            country: dto.country?.trim() || 'Vietnam',
+            country,
             postalCode: dto.postalCode?.trim() || '',
+            shippingFeeUsd,
             provider: resolvedProvider.providerCode,
             exchangeRateUsdToVnd: env.VNPAY_EXCHANGE_RATE_USD_TO_VND,
             reservationTtlMinutes: env.ORDER_RESERVATION_TTL_MINUTES,
@@ -68,6 +75,9 @@ export class OrdersService {
             paymentId: created.paymentId,
             transactionRef: created.transactionRef,
             amountUsd: created.order.totalAmount,
+            expiresAt: created.order.reservationExpiresAt
+                ? new Date(created.order.reservationExpiresAt)
+                : undefined,
             clientIp,
         });
 
@@ -83,7 +93,9 @@ export class OrdersService {
                 entityId: created.order.id,
                 metadata: {
                     orderCode: created.order.orderCode,
+                    shippingFeeUsd,
                     totalAmountUsd: created.order.totalAmount,
+                    totalAmountVnd: created.order.totalAmountVnd,
                     provider: created.provider,
                 },
                 ipAddress: clientIp,
@@ -96,6 +108,58 @@ export class OrdersService {
             provider: created.provider,
             paymentUrl,
         };
+    }
+
+    async continuePayment(
+        orderId: number,
+        requester: AuthenticatedSessionUser,
+        clientIp: string,
+    ): Promise<ContinuePaymentResultDto> {
+        const existing = await this.getOrderById(orderId, requester);
+        const ctx = await this.ordersRepo.getValidContinuationContext(existing.id);
+
+        const paymentUrl = this.paymentsService.buildPaymentUrlForOrder({
+            providerCode: ctx.provider,
+            orderId: ctx.order.id,
+            orderCode: ctx.order.orderCode,
+            paymentId: ctx.paymentId,
+            transactionRef: ctx.transactionRef,
+            amountUsd: ctx.amountUsd,
+            amountVndOverride: ctx.amountVnd,
+            expiresAt: ctx.reservationExpiresAt,
+            clientIp,
+        });
+
+        return {
+            orderId: ctx.order.id,
+            orderCode: ctx.order.orderCode,
+            paymentId: ctx.paymentId,
+            provider: ctx.provider,
+            amountUsd: ctx.amountUsd,
+            amountVnd: String(ctx.amountVnd),
+            reservationExpiresAt: ctx.reservationExpiresAt.toISOString(),
+            paymentUrl,
+        };
+    }
+
+    async confirmOrderRefund(
+        orderId: number,
+        dto: ConfirmOrderRefundDto,
+        actor: AuthenticatedSessionUser,
+        clientIp?: string,
+    ): Promise<OrderDto> {
+        await this.paymentsService.executeOrConfirmOrderRefund({
+            orderId,
+            actor,
+            externalRefundTransactionId: dto.externalRefundTransactionId,
+            reason: dto.reason,
+            clientIp,
+        });
+        const refreshed = await this.ordersRepo.findById(orderId);
+        if (!refreshed) {
+            throw new NotFoundException('Không tìm thấy đơn hàng sau khi xác nhận hoàn tiền.');
+        }
+        return refreshed;
     }
 
     async getMyOrders(userId: number): Promise<OrderDto[]> {
@@ -162,6 +226,7 @@ export class OrdersService {
             metadata: {
                 orderStatus: updated.orderStatus,
                 paymentStatus: updated.paymentStatus,
+                cancelReason: updated.cancelReason ?? null,
             },
             ipAddress,
         });

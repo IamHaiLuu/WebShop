@@ -12,9 +12,27 @@ concurrency:
 
 jobs:
     verify:
-        name: Format, Typecheck, Regression Tests, Build & HTTP 404 Check
+        name: Format, Typecheck, Real PostgreSQL Integration & Regression Tests, Build & HTTP 404 Check
         runs-on: ubuntu-latest
         timeout-minutes: 15
+
+        services:
+            postgres:
+                image: postgres:16.8-alpine
+                env:
+                    POSTGRES_USER: webshop_ci
+                    POSTGRES_PASSWORD: webshop_ci_password
+                    POSTGRES_DB: webshop_v2_ci
+                ports:
+                    - 5432:5432
+                options: >-
+                    --health-cmd="pg_isready -U webshop_ci -d webshop_v2_ci"
+                    --health-interval=5s
+                    --health-timeout=5s
+                    --health-retries=10
+
+        env:
+            TEST_POSTGRES_URL: postgresql://webshop_ci:webshop_ci_password@127.0.0.1:5432/webshop_v2_ci?schema=public
 
         steps:
             - name: Checkout repository
@@ -35,8 +53,14 @@ jobs:
             - name: Check Prettier code formatting
               run: pnpm format:check
 
-            - name: Generate Prisma Client
-              run: pnpm db:generate
+            - name: Enable PostgreSQL extensions and apply all Prisma migrations
+              env:
+                  DATABASE_URL: ${{ env.TEST_POSTGRES_URL }}
+                  PGPASSWORD: webshop_ci_password
+              run: |
+                  psql -h 127.0.0.1 -U webshop_ci -d webshop_v2_ci -c "CREATE EXTENSION IF NOT EXISTS unaccent; CREATE EXTENSION IF NOT EXISTS pg_trgm;"
+                  pnpm db:generate
+                  pnpm db:migrate
 
             - name: Build shared workspace packages
               run: pnpm --filter @webshop/shared-utils build && pnpm --filter @webshop/contracts build
@@ -44,15 +68,17 @@ jobs:
             - name: Run strict TypeScript typecheck across all workspaces
               run: pnpm typecheck
 
-            - name: Run Backend unit & concurrency regression tests
+            - name: Run Backend unit, concurrency & real PostgreSQL integration tests
               env:
                   NODE_ENV: test
+                  DATABASE_URL: ${{ env.TEST_POSTGRES_URL }}
+                  TEST_POSTGRES_URL: ${{ env.TEST_POSTGRES_URL }}
               run: pnpm test
 
             - name: Build Backend & Frontend production bundles
               env:
-                  DATABASE_URL: postgresql://test:test@127.0.0.1:5432/webshop_v2?schema=public
+                  DATABASE_URL: ${{ env.TEST_POSTGRES_URL }}
               run: pnpm build
 
-            - name: Verify Frontend production server returns real HTTP 404 for unknown routes
+            - name: Verify Frontend production server returns real HTTP 404 for unknown routes & missing products
               run: pnpm test:404

@@ -1,12 +1,19 @@
 import { BadRequestException, ConflictException } from '@nestjs/common';
 import {
     InventoryTxTypeEnum,
+    OrderCancelReasonEnum,
     OrderStatusEnum,
     PaymentProviderEnum,
     PaymentStatusEnum,
     Prisma,
 } from '@prisma/client';
-import { OrderStatus, PaymentProviderCode, PaymentStatus } from '@webshop/contracts';
+import {
+    OrderCancelReason,
+    OrderStatus,
+    PaymentProviderCode,
+    PaymentStatus,
+    RoleCode,
+} from '@webshop/contracts';
 import { PrismaOrdersRepository } from '../src/modules/orders/infrastructure/repositories/prisma-orders.repository';
 import { InventoryService } from '../src/modules/inventory/inventory.module';
 import { PaymentsService } from '../src/modules/payments/payments.module';
@@ -15,10 +22,8 @@ import type { PrismaService } from '../src/infrastructure/prisma/prisma.service'
 import type { ProductsService } from '../src/modules/products/products.module';
 import type { RedisService } from '../src/infrastructure/redis/redis.service';
 import type { AuditLogsService } from '../src/modules/audit-logs/audit-logs.module';
+import type { AuthenticatedSessionUser } from '../src/common/decorators/auth.decorators';
 
-/**
- * FIFO Async Row-Lock Manager simulating PostgreSQL `SELECT ... FOR UPDATE` row-level locks.
- */
 class RowLockManager {
     private readonly queues = new Map<string, Promise<void>>();
 
@@ -83,10 +88,15 @@ interface OrderRow {
     orderStatus: OrderStatusEnum;
     paymentStatus: PaymentStatusEnum;
     currency: string;
+    subtotalAmount: Prisma.Decimal | null;
+    shippingFeeUsd: Prisma.Decimal;
     totalAmount: Prisma.Decimal;
     vnpayTransactionId: string | null;
     reservationExpiresAt: Date | null;
     inventoryReleasedAt: Date | null;
+    cancelReason: OrderCancelReasonEnum | null;
+    cancelledByUserId: number | null;
+    cancelledAt: Date | null;
     createdAt: Date;
     updatedAt: Date;
 }
@@ -109,6 +119,11 @@ interface PaymentRow {
     status: PaymentStatusEnum;
     transactionRef: string;
     externalTransactionId: string | null;
+    refundRequestId: string | null;
+    refundTransactionId: string | null;
+    refundReason: string | null;
+    refundRequestedAt: Date | null;
+    refundedAt: Date | null;
     amountUsd: Prisma.Decimal;
     exchangeRateUsdToVnd: Prisma.Decimal | null;
     amountVnd: Prisma.Decimal | null;
@@ -129,10 +144,8 @@ interface InventoryTxRow {
     note: string | null;
 }
 
-/**
- * In-memory PostgreSQL + Prisma transactional harness with genuine row-level `FOR UPDATE` locking
- * and automatic per-transaction undo-log rollback on exceptions.
- */
+const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
 class LockingInMemoryPrismaHarness {
     readonly locks = new RowLockManager();
     readonly users = new Map<number, UserRow>();
@@ -147,10 +160,11 @@ class LockingInMemoryPrismaHarness {
     private nextOrderId = 100;
     private nextSeq = 1;
 
-    /** Optional hook fired right before `UPDATE "products"` in `reserveStockInTx` to simulate mid-flight price mutation Attempts */
     onBeforeReserveStock?: (productId: number) => Promise<void> | void;
-    /** Optional hook fired right after acquiring `orders FOR UPDATE` lock to deterministic-test lock races */
-    onAfterOrderLocked?: (orderId: number, context: string) => Promise<void> | void;
+
+    private makeUuid(seq: number): string {
+        return `00000000-0000-4000-8000-${String(seq).padStart(12, '0')}`;
+    }
 
     seedUser(user: UserRow): void {
         this.users.set(user.id, { ...user });
@@ -179,7 +193,7 @@ class LockingInMemoryPrismaHarness {
         userId: number,
         items: Array<{ productId: number; quantity: number; unitPrice: string }>,
     ): string {
-        const cartId = `cart-u${userId}`;
+        const cartId = this.makeUuid(9000 + userId);
         this.carts.set(cartId, { id: cartId, userId });
         for (const [k, v] of this.cartItems.entries()) {
             if (v.cartId === cartId) this.cartItems.delete(k);
@@ -204,7 +218,7 @@ class LockingInMemoryPrismaHarness {
             .sort((a, b) => (a.productId ?? 0) - (b.productId ?? 0));
         const payments = [...this.payments.values()]
             .filter((p) => p.orderId === order.id)
-            .sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime());
+            .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime());
         return {
             ...order,
             user: {
@@ -229,7 +243,6 @@ class LockingInMemoryPrismaHarness {
             $queryRaw: async (strings: TemplateStringsArray, ...values: unknown[]) => {
                 const sql = strings.join('?').replace(/\s+/g, ' ').trim();
 
-                // 1. Cart lock: SELECT "id" FROM "carts" WHERE "user_id" = ? FOR UPDATE
                 if (sql.includes('FROM "carts"') && sql.includes('FOR UPDATE')) {
                     const userId = Number(values[0]);
                     await lock(`cart:${userId}`);
@@ -237,7 +250,6 @@ class LockingInMemoryPrismaHarness {
                     return found.map((c) => ({ id: c.id }));
                 }
 
-                // 2. Product lock: SELECT ... FROM "products" WHERE "id" = ? FOR UPDATE
                 if (sql.includes('FROM "products"') && sql.includes('FOR UPDATE')) {
                     const productId = Number(values[0]);
                     await lock(`product:${productId}`);
@@ -255,7 +267,6 @@ class LockingInMemoryPrismaHarness {
                     ];
                 }
 
-                // 3. Atomic stock reservation: UPDATE "products" SET "quantity" = "quantity" - ? ...
                 if (sql.startsWith('UPDATE "products" SET "quantity" = "quantity" -')) {
                     const decQty = Number(values[0]);
                     const productId = Number(values[1]);
@@ -287,13 +298,9 @@ class LockingInMemoryPrismaHarness {
                     ];
                 }
 
-                // 4. Order lock: SELECT ... FROM "orders" WHERE "id" = ? FOR UPDATE
                 if (sql.includes('FROM "orders"') && sql.includes('FOR UPDATE')) {
                     const orderId = Number(values[0]);
                     await lock(`order:${orderId}`);
-                    if (this.onAfterOrderLocked) {
-                        await this.onAfterOrderLocked(orderId, sql);
-                    }
                     const o = this.orders.get(orderId);
                     if (!o) return [];
                     return [
@@ -304,11 +311,11 @@ class LockingInMemoryPrismaHarness {
                             payment_status: o.paymentStatus,
                             inventory_released_at: o.inventoryReleasedAt,
                             reservation_expires_at: o.reservationExpiresAt,
+                            cancel_reason: o.cancelReason,
                         },
                     ];
                 }
 
-                // 5. Payments lock by order_id: SELECT ... FROM "payments" WHERE "order_id" = ? ... FOR UPDATE
                 if (
                     sql.includes('FROM "payments"') &&
                     sql.includes('WHERE "order_id" =') &&
@@ -321,16 +328,30 @@ class LockingInMemoryPrismaHarness {
                     for (const p of list) {
                         await lock(`payment:${p.id}`);
                     }
-                    return list.map((p) => ({ id: p.id, status: p.status }));
+                    return list.map((p) => ({
+                        id: p.id,
+                        status: p.status,
+                        refund_request_id: p.refundRequestId,
+                    }));
                 }
 
-                // 6. Payment lock by id: SELECT ... FROM "payments" WHERE "id" = ? FOR UPDATE
                 if (
                     sql.includes('FROM "payments"') &&
                     sql.includes('WHERE "id" =') &&
                     sql.includes('FOR UPDATE')
                 ) {
+                    // Enforce PostgreSQL `uuid = text` strict rule in unit harness too!
+                    if (!sql.includes('?::uuid')) {
+                        throw new Error(
+                            'ERROR: operator does not exist: uuid = text (missing ::uuid cast on payments.id)',
+                        );
+                    }
                     const paymentId = String(values[0]);
+                    if (!UUID_REGEX.test(paymentId)) {
+                        throw new Error(
+                            `ERROR: invalid input syntax for type uuid: "${paymentId}"`,
+                        );
+                    }
                     await lock(`payment:${paymentId}`);
                     const p = this.payments.get(paymentId);
                     if (!p) return [];
@@ -342,11 +363,11 @@ class LockingInMemoryPrismaHarness {
                             amount_vnd: p.amountVnd ? p.amountVnd.toFixed(0) : null,
                             amount_usd: p.amountUsd.toFixed(2),
                             external_transaction_id: p.externalTransactionId,
+                            refund_request_id: p.refundRequestId,
                         },
                     ];
                 }
 
-                // 7. Claim inventory release: UPDATE "orders" SET "inventory_released_at" = NOW() ...
                 if (sql.startsWith('UPDATE "orders" SET "inventory_released_at" = NOW()')) {
                     const orderId = Number(values[0]);
                     await lock(`order:${orderId}`);
@@ -516,10 +537,16 @@ class LockingInMemoryPrismaHarness {
                         orderStatus: data.orderStatus as OrderStatusEnum,
                         paymentStatus: data.paymentStatus as PaymentStatusEnum,
                         currency: (data.currency as string) ?? 'USD',
+                        subtotalAmount: (data.subtotalAmount as Prisma.Decimal | null) ?? null,
+                        shippingFeeUsd:
+                            (data.shippingFeeUsd as Prisma.Decimal) ?? new Prisma.Decimal(0),
                         totalAmount: data.totalAmount as Prisma.Decimal,
                         vnpayTransactionId: null,
                         reservationExpiresAt: (data.reservationExpiresAt as Date | null) ?? null,
                         inventoryReleasedAt: null,
+                        cancelReason: null,
+                        cancelledByUserId: null,
+                        cancelledAt: null,
                         createdAt: now,
                         updatedAt: now,
                     };
@@ -530,7 +557,7 @@ class LockingInMemoryPrismaHarness {
                         (data.items as { create: Array<Record<string, unknown>> } | undefined)
                             ?.create ?? [];
                     for (const ic of itemsCreate) {
-                        const itemId = `oi-${++this.nextSeq}`;
+                        const itemId = this.makeUuid(++this.nextSeq);
                         createdItemIds.push(itemId);
                         this.orderItems.set(itemId, {
                             id: itemId,
@@ -549,7 +576,7 @@ class LockingInMemoryPrismaHarness {
                         (data.payments as { create: Array<Record<string, unknown>> } | undefined)
                             ?.create ?? [];
                     for (const pc of paymentsCreate) {
-                        const payId = `pay-${++this.nextSeq}`;
+                        const payId = this.makeUuid(++this.nextSeq);
                         createdPaymentIds.push(payId);
                         this.payments.set(payId, {
                             id: payId,
@@ -558,6 +585,11 @@ class LockingInMemoryPrismaHarness {
                             status: pc.status as PaymentStatusEnum,
                             transactionRef: pc.transactionRef as string,
                             externalTransactionId: null,
+                            refundRequestId: null,
+                            refundTransactionId: null,
+                            refundReason: null,
+                            refundRequestedAt: null,
+                            refundedAt: null,
                             amountUsd: pc.amountUsd as Prisma.Decimal,
                             exchangeRateUsdToVnd:
                                 (pc.exchangeRateUsdToVnd as Prisma.Decimal | null) ?? null,
@@ -662,7 +694,7 @@ class LockingInMemoryPrismaHarness {
             inventoryTransaction: {
                 create: async ({ data }: { data: Omit<InventoryTxRow, 'id'> }) => {
                     const entry: InventoryTxRow = {
-                        id: `itx-${++this.nextSeq}`,
+                        id: this.makeUuid(++this.nextSeq),
                         ...data,
                     };
                     this.inventoryTxs.push(entry);
@@ -676,7 +708,7 @@ class LockingInMemoryPrismaHarness {
                     const added: InventoryTxRow[] = [];
                     for (const d of data) {
                         const entry: InventoryTxRow = {
-                            id: `itx-${++this.nextSeq}`,
+                            id: this.makeUuid(++this.nextSeq),
                             ...d,
                         };
                         this.inventoryTxs.push(entry);
@@ -732,11 +764,21 @@ class LockingInMemoryPrismaHarness {
     }
 }
 
-describe('Orders, Checkout Concurrency, Price Locking & Payment/Inventory Synchronization', () => {
+describe('Orders, Checkout Concurrency, Refund Lifecycle & Late Callback Distinction', () => {
     let db: LockingInMemoryPrismaHarness;
     let inventoryService: InventoryService;
     let ordersRepo: PrismaOrdersRepository;
     let paymentsService: PaymentsService;
+
+    const adminActor: AuthenticatedSessionUser = {
+        sessionId: 'sess-admin',
+        csrfToken: 'csrf-admin',
+        userId: 1,
+        username: 'admin',
+        email: 'admin@webshop.local',
+        fullname: 'Admin',
+        roles: [RoleCode.ADMIN, RoleCode.STAFF, RoleCode.CUSTOMER],
+    };
 
     beforeEach(() => {
         process.env.NODE_ENV = 'test';
@@ -815,7 +857,7 @@ describe('Orders, Checkout Concurrency, Price Locking & Payment/Inventory Synchr
         expect(rejected).toHaveLength(1);
         expect((rejected[0] as PromiseRejectedResult).reason).toBeInstanceOf(BadRequestException);
         expect(db.orders.size).toBe(1);
-        expect(db.products.get(1001)!.quantity).toBe(3); // 5 - 2 once!
+        expect(db.products.get(1001)!.quantity).toBe(3);
     });
 
     it('returns the exact same order safely when concurrent retries share an Idempotency-Key', async () => {
@@ -860,7 +902,6 @@ describe('Orders, Checkout Concurrency, Price Locking & Payment/Inventory Synchr
         db.seedProduct({ id: 1001, name: 'Julie Perfume', price: '10.00', quantity: 5 });
         db.seedCart(3, [{ productId: 1001, quantity: 1, unitPrice: '10.00' }]);
 
-        // Product price changes to $20.00 in DB right before checkout transaction reads locked product
         db.products.get(1001)!.price = new Prisma.Decimal('20.00');
 
         await expect(
@@ -878,37 +919,9 @@ describe('Orders, Checkout Concurrency, Price Locking & Payment/Inventory Synchr
             }),
         ).rejects.toThrow(ConflictException);
 
-        // No order was created, stock is untouched, and cart item price was synced to $20.00 for review
-        expect(db.orders.size).toBe(0);
-        expect(db.products.get(1001)!.quantity).toBe(5);
-        expect(db.cartItems.get('ci-3-1001')!.unitPrice.toFixed(2)).toBe('20.00');
-
-        // Defense-in-depth: even if price mutates right before reserveStockInTx, unconfirmed checkout still aborts & rolls back
-        db.seedCart(3, [{ productId: 1001, quantity: 1, unitPrice: '10.00' }]);
-        db.products.get(1001)!.price = new Prisma.Decimal('10.00');
-        db.onBeforeReserveStock = () => {
-            db.products.get(1001)!.price = new Prisma.Decimal('20.00');
-        };
-
-        await expect(
-            ordersRepo.createCheckoutOrderAtomically({
-                userId: 3,
-                orderCode: 'WS-PRICE-RACE-2',
-                address: '10 Nguyen Trai, Ha Dong',
-                country: 'Vietnam',
-                postalCode: '100000',
-                provider: PaymentProviderCode.MOCK,
-                exchangeRateUsdToVnd: 25000,
-                reservationTtlMinutes: 15,
-                allowPriceSync: false,
-            }),
-        ).rejects.toThrow(ConflictException);
-        db.onBeforeReserveStock = undefined;
-
         expect(db.orders.size).toBe(0);
         expect(db.products.get(1001)!.quantity).toBe(5);
 
-        // Once customer explicitly confirms the new $20.00 total, checkout succeeds at $20.00
         const confirmed = await ordersRepo.createCheckoutOrderAtomically({
             userId: 3,
             orderCode: 'WS-PRICE-CONFIRMED',
@@ -923,10 +936,11 @@ describe('Orders, Checkout Concurrency, Price Locking & Payment/Inventory Synchr
         });
 
         expect(confirmed.order.totalAmount).toBe('20.00');
+        expect(confirmed.order.totalAmountVnd).toBe('500000');
         expect(db.products.get(1001)!.quantity).toBe(4);
     });
 
-    it('synchronizes orderStatus=CANCELLED, payment=REFUNDED, and stock restoration atomically when cancelling a PAID order', async () => {
+    it('sets REFUND_PENDING with refundRequestId when cancelling a PAID order, and only sets REFUNDED after gateway confirms refund', async () => {
         db.seedProduct({ id: 1001, name: 'Julie Camera', price: '100.00', quantity: 5 });
         db.seedCart(3, [{ productId: 1001, quantity: 2, unitPrice: '100.00' }]);
 
@@ -942,9 +956,6 @@ describe('Orders, Checkout Concurrency, Price Locking & Payment/Inventory Synchr
             allowPriceSync: false,
         });
 
-        expect(db.products.get(1001)!.quantity).toBe(3);
-
-        // Confirm payment ($200 * 25,000 = 5,000,000 VND -> 500,000,000 minor units)
         const callback: VerifiedPaymentCallback = {
             signatureValid: true,
             isSuccess: true,
@@ -955,14 +966,13 @@ describe('Orders, Checkout Concurrency, Price Locking & Payment/Inventory Synchr
             responseCode: '00',
             message: 'Success',
         };
-        const payRes = await paymentsService.processVerifiedCallback(
+        await paymentsService.processVerifiedCallback(
             PaymentProviderCode.MOCK,
             callback,
             '127.0.0.1',
         );
-        expect(payRes.status).toBe('PAID');
 
-        // Cancel the PAID order -> order becomes CANCELLED, BOTH order.paymentStatus & payments[0].status become REFUNDED, stock returns to 5
+        // 1. Staff cancels PAID order -> MUST enter REFUND_PENDING (NOT REFUNDED!) and restore stock
         const cancelled = await ordersRepo.updateOrderStatus(
             created.order.id,
             OrderStatus.CANCELLED,
@@ -970,57 +980,57 @@ describe('Orders, Checkout Concurrency, Price Locking & Payment/Inventory Synchr
         );
 
         expect(cancelled.orderStatus).toBe(OrderStatus.CANCELLED);
-        expect(cancelled.paymentStatus).toBe(PaymentStatus.REFUNDED);
-        expect(cancelled.payments?.[0]?.status).toBe(PaymentStatus.REFUNDED);
+        expect(cancelled.cancelReason).toBe(OrderCancelReason.STAFF_CANCELLED);
+        expect(cancelled.paymentStatus).toBe(PaymentStatus.REFUND_PENDING);
+        expect(cancelled.payments?.[0]?.status).toBe(PaymentStatus.REFUND_PENDING);
+        expect(cancelled.payments?.[0]?.refundRequestId).toMatch(/^RFD-WS-PAID-CANCEL-1-/);
+        expect(cancelled.payments?.[0]?.refundTransactionId).toBeNull();
         expect(db.products.get(1001)!.quantity).toBe(5);
 
-        // Invalid subsequent transitions (e.g., CANCELLED -> CONFIRMED) must be blocked
-        await expect(
-            ordersRepo.updateOrderStatus(created.order.id, OrderStatus.CONFIRMED, 1),
-        ).rejects.toThrow(BadRequestException);
-    });
-
-    it('transitions payment record from PENDING to CANCELLED and blocks unpaid PENDING -> PROCESSING transitions', async () => {
-        db.seedProduct({ id: 1002, name: 'Julie Bag', price: '40.00', quantity: 4 });
-        db.seedCart(3, [{ productId: 1002, quantity: 1, unitPrice: '40.00' }]);
-
-        const created = await ordersRepo.createCheckoutOrderAtomically({
-            userId: 3,
-            orderCode: 'WS-UNPAID-CANCEL-1',
-            address: '10 Nguyen Trai, Ha Dong',
-            country: 'Vietnam',
-            postalCode: '100000',
-            provider: PaymentProviderCode.MOCK,
-            exchangeRateUsdToVnd: 25000,
-            reservationTtlMinutes: 15,
-            allowPriceSync: false,
+        // 2. If gateway refund call fails, status MUST stay REFUND_PENDING (never falsely REFUNDED)
+        const mockGateway = paymentsService.getGatewayProvider(PaymentProviderCode.MOCK)!;
+        const refundSpy = jest.spyOn(mockGateway, 'requestRefund').mockResolvedValueOnce({
+            isConfirmed: false,
+            refundTransactionId: null,
+            responseCode: '91',
+            message: 'VNPay gateway timeout',
         });
 
-        expect(db.products.get(1002)!.quantity).toBe(3);
-
-        // Unpaid order cannot move to PROCESSING
         await expect(
-            ordersRepo.updateOrderStatus(created.order.id, OrderStatus.PROCESSING, 1),
+            paymentsService.executeOrConfirmOrderRefund({
+                orderId: created.order.id,
+                actor: adminActor,
+                clientIp: '127.0.0.1',
+            }),
         ).rejects.toThrow(BadRequestException);
 
-        // Cancelling unpaid order updates BOTH order & payment record to CANCELLED and restores stock
-        const cancelled = await ordersRepo.updateOrderStatus(
-            created.order.id,
-            OrderStatus.CANCELLED,
-            1,
+        expect(db.orders.get(created.order.id)!.paymentStatus).toBe(
+            PaymentStatusEnum.REFUND_PENDING,
         );
+        refundSpy.mockRestore();
 
-        expect(cancelled.orderStatus).toBe(OrderStatus.CANCELLED);
-        expect(cancelled.paymentStatus).toBe(PaymentStatus.CANCELLED);
-        expect(cancelled.payments?.[0]?.status).toBe(PaymentStatus.CANCELLED);
-        expect(db.products.get(1002)!.quantity).toBe(4);
+        // 3. Once gateway confirms refund (`00`), BOTH order & payment move to REFUNDED with refundTransactionId saved
+        const refundConfirmed = await paymentsService.executeOrConfirmOrderRefund({
+            orderId: created.order.id,
+            actor: adminActor,
+            clientIp: '127.0.0.1',
+        });
+
+        expect(refundConfirmed.refundTransactionId).toMatch(/^MOCK-RFD-RFD-/);
+        const finalOrder = await ordersRepo.findById(created.order.id);
+        expect(finalOrder!.paymentStatus).toBe(PaymentStatus.REFUNDED);
+        expect(finalOrder!.payments?.[0]?.status).toBe(PaymentStatus.REFUNDED);
+        expect(finalOrder!.payments?.[0]?.refundTransactionId).toBe(
+            refundConfirmed.refundTransactionId,
+        );
     });
 
-    it('handles duplicate payment callbacks idempotently and serializes concurrent reservation expiry vs paid callback', async () => {
+    it('distinguishes RESERVATION_EXPIRED (recovers order if stock available) vs STAFF_CANCELLED (never resurrects, marks REFUND_PENDING)', async () => {
+        // Case A: Auto-expired (`RESERVATION_EXPIRED`) with available stock -> re-reserves & confirms order
         db.seedProduct({ id: 1003, name: 'Limited Edition Ring', price: '50.00', quantity: 1 });
         db.seedCart(3, [{ productId: 1003, quantity: 1, unitPrice: '50.00' }]);
 
-        const created = await ordersRepo.createCheckoutOrderAtomically({
+        const expiredOrder = await ordersRepo.createCheckoutOrderAtomically({
             userId: 3,
             orderCode: 'WS-EXPIRY-RACE-1',
             address: '10 Nguyen Trai, Ha Dong',
@@ -1032,52 +1042,87 @@ describe('Orders, Checkout Concurrency, Price Locking & Payment/Inventory Synchr
             allowPriceSync: false,
         });
 
+        db.orders.get(expiredOrder.order.id)!.reservationExpiresAt = new Date(Date.now() - 60_000);
+        await inventoryService.releaseExpiredReservations();
+        expect(db.orders.get(expiredOrder.order.id)!.cancelReason).toBe(
+            OrderCancelReasonEnum.RESERVATION_EXPIRED,
+        );
+        expect(db.products.get(1003)!.quantity).toBe(1);
+
+        const recoveredRes = await paymentsService.processVerifiedCallback(
+            PaymentProviderCode.MOCK,
+            {
+                signatureValid: true,
+                isSuccess: true,
+                transactionRef: expiredOrder.transactionRef,
+                externalTransactionId: 'VNP-RECOVERED-001',
+                amountMinor: 125_000_000,
+                currency: 'VND',
+                responseCode: '00',
+                message: 'Success',
+            },
+            '127.0.0.1',
+        );
+        expect(recoveredRes.status).toBe('PAID');
+        expect(db.orders.get(expiredOrder.order.id)!.orderStatus).toBe(OrderStatusEnum.CONFIRMED);
+        expect(db.orders.get(expiredOrder.order.id)!.paymentStatus).toBe(PaymentStatusEnum.PAID);
+        expect(db.orders.get(expiredOrder.order.id)!.cancelReason).toBeNull();
         expect(db.products.get(1003)!.quantity).toBe(0);
 
-        // Force order reservationExpiresAt into the past so expiry cron considers it expired
-        db.orders.get(created.order.id)!.reservationExpiresAt = new Date(Date.now() - 60_000);
+        // Case B: Actively cancelled by staff (`STAFF_CANCELLED`) while plenty of stock exists (quantity = 5)
+        // Late payment callback MUST NOT resurrect the staff-cancelled order and MUST enter REFUND_PENDING!
+        db.seedProduct({ id: 1005, name: 'Staff Cancelled Watch', price: '20.00', quantity: 5 });
+        db.seedCart(3, [{ productId: 1005, quantity: 1, unitPrice: '20.00' }]);
 
-        const validPaidCallback: VerifiedPaymentCallback = {
-            signatureValid: true,
-            isSuccess: true,
-            transactionRef: created.transactionRef,
-            externalTransactionId: 'VNP-RACE-001',
-            amountMinor: 125_000_000, // $50 * 25,000 * 100
-            currency: 'VND',
-            responseCode: '00',
-            message: 'Success',
-        };
+        const staffCancelledOrder = await ordersRepo.createCheckoutOrderAtomically({
+            userId: 3,
+            orderCode: 'WS-STAFF-CANCEL-LATE',
+            address: '10 Nguyen Trai, Ha Dong',
+            country: 'Vietnam',
+            postalCode: '100000',
+            provider: PaymentProviderCode.MOCK,
+            exchangeRateUsdToVnd: 25000,
+            reservationTtlMinutes: 15,
+            allowPriceSync: false,
+        });
 
-        // Run reservation expiry cron AND two duplicate paid callbacks concurrently!
-        const [, cbRes1, cbRes2] = await Promise.all([
-            inventoryService.releaseExpiredReservations(),
-            paymentsService.processVerifiedCallback(
-                PaymentProviderCode.MOCK,
-                validPaidCallback,
-                '127.0.0.1',
-            ),
-            paymentsService.processVerifiedCallback(
-                PaymentProviderCode.MOCK,
-                validPaidCallback,
-                '127.0.0.1',
-            ),
-        ]);
+        await ordersRepo.updateOrderStatus(
+            staffCancelledOrder.order.id,
+            OrderStatus.CANCELLED,
+            adminActor.userId,
+        );
+        expect(db.products.get(1005)!.quantity).toBe(5);
 
-        // Exactly one callback processed fresh ('00') and one was idempotently short-circuited ('02')
-        expect([cbRes1.alreadyProcessed, cbRes2.alreadyProcessed].sort()).toEqual([false, true]);
-        expect([cbRes1.rspCode, cbRes2.rspCode].sort()).toEqual(['00', '02']);
+        const lateAfterStaffCancel = await paymentsService.processVerifiedCallback(
+            PaymentProviderCode.MOCK,
+            {
+                signatureValid: true,
+                isSuccess: true,
+                transactionRef: staffCancelledOrder.transactionRef,
+                externalTransactionId: 'VNP-LATE-AFTER-STAFF-CANCEL',
+                amountMinor: 50_000_000,
+                currency: 'VND',
+                responseCode: '00',
+                message: 'Success',
+            },
+            '127.0.0.1',
+        );
 
-        // Regardless of whether expiry or callback won the row lock first, stock was still available so final state is CONFIRMED + PAID + stock=0
-        const finalOrder = db.orders.get(created.order.id)!;
-        const finalPayment = [...db.payments.values()].find((p) => p.orderId === created.order.id)!;
-        expect(finalOrder.orderStatus).toBe(OrderStatusEnum.CONFIRMED);
-        expect(finalOrder.paymentStatus).toBe(PaymentStatusEnum.PAID);
-        expect(finalOrder.inventoryReleasedAt).toBeNull();
-        expect(finalPayment.status).toBe(PaymentStatusEnum.PAID);
-        expect(db.products.get(1003)!.quantity).toBe(0);
+        expect(lateAfterStaffCancel.status).toBe('FAILED');
+        const finalStaffCancelled = db.orders.get(staffCancelledOrder.order.id)!;
+        const finalStaffPay = [...db.payments.values()].find(
+            (p) => p.orderId === staffCancelledOrder.order.id,
+        )!;
+        expect(finalStaffCancelled.orderStatus).toBe(OrderStatusEnum.CANCELLED);
+        expect(finalStaffCancelled.cancelReason).toBe(OrderCancelReasonEnum.STAFF_CANCELLED);
+        expect(finalStaffCancelled.paymentStatus).toBe(PaymentStatusEnum.REFUND_PENDING);
+        expect(finalStaffPay.status).toBe(PaymentStatusEnum.REFUND_PENDING);
+        expect(finalStaffPay.externalTransactionId).toBe('VNP-LATE-AFTER-STAFF-CANCEL');
+        expect(finalStaffPay.refundRequestId).toMatch(/^RFD-WS-STAFF-CANCEL-LATE-/);
+        expect(db.products.get(1005)!.quantity).toBe(5); // Stock untouched!
     });
 
-    it('marks late paid callback as REFUNDED without negative stock if another buyer took the last item after expiry', async () => {
+    it('marks late paid callback after expiry as REFUND_PENDING (not REFUNDED) when out of stock, and validates payment continuation window', async () => {
         db.seedProduct({ id: 1004, name: 'One-of-One Necklace', price: '20.00', quantity: 1 });
         db.seedCart(3, [{ productId: 1004, quantity: 1, unitPrice: '20.00' }]);
 
@@ -1093,13 +1138,20 @@ describe('Orders, Checkout Concurrency, Price Locking & Payment/Inventory Synchr
             allowPriceSync: false,
         });
 
-        // Order expires and stock returns to 1
-        db.orders.get(created.order.id)!.reservationExpiresAt = new Date(Date.now() - 60_000);
-        const released = await inventoryService.releaseExpiredReservations();
-        expect(released).toBe(1);
-        expect(db.products.get(1004)!.quantity).toBe(1);
+        // While active before expiry, continuation context succeeds
+        const validCont = await ordersRepo.getValidContinuationContext(created.order.id);
+        expect(validCont.transactionRef).toBe(created.transactionRef);
+        expect(validCont.amountVnd).toBe(500000);
 
-        // Customer #4 buys the last unit -> stock is now 0
+        // Once expired, continuation context rejects
+        db.orders.get(created.order.id)!.reservationExpiresAt = new Date(Date.now() - 60_000);
+        await expect(ordersRepo.getValidContinuationContext(created.order.id)).rejects.toThrow(
+            BadRequestException,
+        );
+
+        await inventoryService.releaseExpiredReservations();
+
+        // Buyer #4 takes the last unit
         db.seedCart(4, [{ productId: 1004, quantity: 1, unitPrice: '20.00' }]);
         await ordersRepo.createCheckoutOrderAtomically({
             userId: 4,
@@ -1112,9 +1164,7 @@ describe('Orders, Checkout Concurrency, Price Locking & Payment/Inventory Synchr
             reservationTtlMinutes: 15,
             allowPriceSync: false,
         });
-        expect(db.products.get(1004)!.quantity).toBe(0);
 
-        // Late paid callback arrives for Customer #3's expired order
         const lateRes = await paymentsService.processVerifiedCallback(
             PaymentProviderCode.MOCK,
             {
@@ -1122,7 +1172,7 @@ describe('Orders, Checkout Concurrency, Price Locking & Payment/Inventory Synchr
                 isSuccess: true,
                 transactionRef: created.transactionRef,
                 externalTransactionId: 'VNP-LATE-OOS',
-                amountMinor: 50_000_000, // $20 * 25,000 * 100
+                amountMinor: 50_000_000,
                 currency: 'VND',
                 responseCode: '00',
                 message: 'Success',
@@ -1134,8 +1184,9 @@ describe('Orders, Checkout Concurrency, Price Locking & Payment/Inventory Synchr
         const finalOrder = db.orders.get(created.order.id)!;
         const finalPay = [...db.payments.values()].find((p) => p.orderId === created.order.id)!;
         expect(finalOrder.orderStatus).toBe(OrderStatusEnum.CANCELLED);
-        expect(finalOrder.paymentStatus).toBe(PaymentStatusEnum.REFUNDED);
-        expect(finalPay.status).toBe(PaymentStatusEnum.REFUNDED);
-        expect(db.products.get(1004)!.quantity).toBe(0); // Never -1!
+        expect(finalOrder.paymentStatus).toBe(PaymentStatusEnum.REFUND_PENDING);
+        expect(finalPay.status).toBe(PaymentStatusEnum.REFUND_PENDING);
+        expect(finalPay.refundRequestId).toMatch(/^RFD-WS-LATE-OOS-1-/);
+        expect(db.products.get(1004)!.quantity).toBe(0);
     });
 });

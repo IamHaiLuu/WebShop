@@ -8,6 +8,7 @@ export interface CreateOrderPersistenceInput {
     address: string;
     country: string;
     postalCode: string;
+    shippingFeeUsd?: string;
     provider: PaymentProviderCode;
     exchangeRateUsdToVnd: number;
     reservationTtlMinutes: number;
@@ -22,6 +23,16 @@ export interface CreatedOrderAndPayment {
     transactionRef: string;
     provider: PaymentProviderCode;
     reusedIdempotentOrder?: boolean;
+}
+
+export interface PendingOrderContinuationContext {
+    order: OrderDto;
+    paymentId: string;
+    transactionRef: string;
+    provider: PaymentProviderCode;
+    amountUsd: string;
+    amountVnd: number;
+    reservationExpiresAt: Date;
 }
 
 export interface OrdersRepository {
@@ -41,4 +52,5 @@ export interface OrdersRepository {
         orderStatus: OrderStatus,
         actorUserId: number,
     ): Promise<OrderDto>;
+    getValidContinuationContext(orderId: number): Promise<PendingOrderContinuationContext>;
 }

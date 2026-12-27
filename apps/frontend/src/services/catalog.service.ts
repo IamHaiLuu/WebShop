@@ -47,7 +47,9 @@ export const catalogApi = {
     },
 
     getProductDetail: (id: number | string) =>
-        apiFetch<ProductDetailDto>(`/products/${encodeURIComponent(String(id))}`),
+        apiFetch<ProductDetailDto>(`/products/${encodeURIComponent(String(id))}`, {
+            cache: 'no-store',
+        }),
 
     createProduct: (payload: {
         name: string;

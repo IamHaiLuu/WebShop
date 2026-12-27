@@ -101,4 +101,13 @@ export const adminApi = {
             method: 'PATCH',
             body: { orderStatus },
         }),
+
+    confirmOrderRefund: (
+        orderId: number,
+        payload: { externalRefundTransactionId?: string; reason?: string } = {},
+    ) =>
+        apiFetch<OrderDto>(`/orders/${orderId}/refund`, {
+            method: 'POST',
+            body: payload,
+        }),
 };

@@ -1,6 +1,7 @@
 import {
     CartDto,
     CheckoutResultDto,
+    ContinuePaymentResultDto,
     OrderDto,
     PaymentProviderCode,
     WishlistDto,
@@ -82,6 +83,11 @@ export const shoppingApi = {
         apiFetch<OrderDto>(`/orders/${encodeURIComponent(String(id))}`, {
             cache: 'no-store',
             cookieHeader,
+        }),
+
+    continueOrderPayment: (id: number | string) =>
+        apiFetch<ContinuePaymentResultDto>(`/orders/${encodeURIComponent(String(id))}/pay`, {
+            method: 'POST',
         }),
 
     getMockPaymentContext: (transactionRef: string) =>

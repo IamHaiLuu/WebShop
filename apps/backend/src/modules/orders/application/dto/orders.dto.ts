@@ -58,3 +58,21 @@ export class UpdateOrderStatusDto {
     @IsEnum(OrderStatus)
     orderStatus: OrderStatus;
 }
+
+export class ConfirmOrderRefundDto {
+    @ApiPropertyOptional({
+        description:
+            'Mã giao dịch hoàn tiền đối soát từ VNPay Merchant Portal (để trống nếu gọi API hoàn tiền trực tiếp qua cổng thanh toán)',
+    })
+    @IsOptional()
+    @IsString()
+    @MinLength(4)
+    @MaxLength(100)
+    externalRefundTransactionId?: string;
+
+    @ApiPropertyOptional()
+    @IsOptional()
+    @IsString()
+    @MaxLength(255)
+    reason?: string;
+}

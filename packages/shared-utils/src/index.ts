@@ -43,12 +43,12 @@ export function formatUsdPrice(amount: string | number, includeSymbol = true): s
 }
 
 /**
- * Formats VND integer amount for VNPay display (e.g. "4,750,000 VND").
+ * Formats VND integer amount for Vietnamese checkout & VNPay display (e.g. "4.750.000 ₫" or "4,750,000 VND").
  */
 export function formatVndAmount(amountVnd: number | string): string {
     const numeric = typeof amountVnd === 'string' ? Number(amountVnd) : amountVnd;
     const safeValue = Number.isFinite(numeric) ? Math.round(numeric) : 0;
-    return `${safeValue.toLocaleString('en-US')} VND`;
+    return `${safeValue.toLocaleString('vi-VN')} VND`;
 }
 
 /**
@@ -80,6 +80,74 @@ export function convertUsdToVnpayAmounts(
     return {
         amountUsdCents,
         amountVnd,
+        vnpAmountMinor,
+    };
+}
+
+export interface CheckoutPricingConfig {
+    exchangeRateUsdToVnd: number;
+    domesticShippingFeeUsd: string | number;
+    internationalShippingFeeUsd: string | number;
+}
+
+export interface CheckoutPricingBreakdown {
+    isDomesticVietnam: boolean;
+    subtotalUsd: string;
+    shippingFeeUsd: string;
+    totalUsd: string;
+    exchangeRateUsdToVnd: number;
+    subtotalVnd: number;
+    shippingFeeVnd: number;
+    totalVnd: number;
+    vnpAmountMinor: number;
+}
+
+export function isVietnamCountry(country?: string | null): boolean {
+    const normalized = removeVietnameseAccents(country ?? 'Vietnam').replace(/\s+/g, '');
+    return normalized === '' || normalized === 'vietnam' || normalized === 'vn';
+}
+
+/**
+ * Deterministic checkout pricing breakdown shared between Frontend Checkout preview and Backend Order creation.
+ */
+export function calculateCheckoutPricing(
+    subtotalUsdInput: string | number,
+    country: string | null | undefined,
+    config: CheckoutPricingConfig,
+): CheckoutPricingBreakdown {
+    const domestic = isVietnamCountry(country);
+    const subtotalCents = usdToCents(subtotalUsdInput);
+    const shippingCents = usdToCents(
+        domestic ? config.domesticShippingFeeUsd : config.internationalShippingFeeUsd,
+    );
+    const totalCents = subtotalCents + shippingCents;
+
+    const subtotalUsd = (subtotalCents / 100).toFixed(2);
+    const shippingFeeUsd = (shippingCents / 100).toFixed(2);
+    const totalUsd = (totalCents / 100).toFixed(2);
+
+    const { amountVnd: subtotalVnd } = convertUsdToVnpayAmounts(
+        subtotalUsd,
+        config.exchangeRateUsdToVnd,
+    );
+    const { amountVnd: shippingFeeVnd } = convertUsdToVnpayAmounts(
+        shippingFeeUsd,
+        config.exchangeRateUsdToVnd,
+    );
+    const { amountVnd: totalVnd, vnpAmountMinor } = convertUsdToVnpayAmounts(
+        totalUsd,
+        config.exchangeRateUsdToVnd,
+    );
+
+    return {
+        isDomesticVietnam: domestic,
+        subtotalUsd,
+        shippingFeeUsd,
+        totalUsd,
+        exchangeRateUsdToVnd: config.exchangeRateUsdToVnd,
+        subtotalVnd,
+        shippingFeeVnd,
+        totalVnd,
         vnpAmountMinor,
     };
 }

@@ -8,7 +8,7 @@ import {
     OrderStatus,
     PaymentStatus,
 } from '@webshop/contracts';
-import { formatUsdPrice, matchesIgnoringAccents } from '@webshop/shared-utils';
+import { formatUsdPrice, formatVndAmount, matchesIgnoringAccents } from '@webshop/shared-utils';
 import { adminApi } from '../../../../services/admin.service';
 import { QUERY_KEYS } from '../../../../hooks/use-shop-queries';
 import { useToastStore } from '../../../../stores/toast.store';
@@ -48,6 +48,7 @@ const ORDER_STATUS_META: Record<
 const PAYMENT_STATUS_BADGE: Record<PaymentStatus, string> = {
     [PaymentStatus.PENDING]: 'badge badge-warning',
     [PaymentStatus.PAID]: 'badge badge-success',
+    [PaymentStatus.REFUND_PENDING]: 'badge badge-warning',
     [PaymentStatus.REFUNDED]: 'badge badge-secondary',
     [PaymentStatus.FAILED]: 'badge badge-danger',
     [PaymentStatus.CANCELLED]: 'badge badge-dark',
@@ -86,6 +87,11 @@ export default function AdminOrdersPage() {
 
     const [pendingCancelOrder, setPendingCancelOrder] = useState<OrderDto | null>(null);
     const cancelDialogRef = useRef<HTMLDialogElement | null>(null);
+
+    const [pendingRefundOrder, setPendingRefundOrder] = useState<OrderDto | null>(null);
+    const [manualRefundTxnId, setManualRefundTxnId] = useState('');
+    const [refundReasonInput, setRefundReasonInput] = useState('');
+    const refundDialogRef = useRef<HTMLDialogElement | null>(null);
 
     const { data: ordersData, isLoading } = useQuery({
         queryKey: [...QUERY_KEYS.adminOrders, orderStatusFilter, paymentStatusFilter],
@@ -132,7 +138,7 @@ export default function AdminOrdersPage() {
             setSelectedOrderId(updatedOrder.id);
             showToast(
                 'success',
-                `Đã cập nhật đơn ${updatedOrder.orderCode} sang trạng thái ${updatedOrder.orderStatus} (thanh toán: ${updatedOrder.paymentStatus}).`,
+                `Đã cập nhật đơn ${updatedOrder.orderCode} sang ${updatedOrder.orderStatus} (thanh toán: ${updatedOrder.paymentStatus}).`,
             );
         },
         onError: (err: unknown) => {
@@ -140,6 +146,38 @@ export default function AdminOrdersPage() {
                 err instanceof ApiClientError
                     ? err.message
                     : 'Không thể cập nhật trạng thái đơn hàng.';
+            showToast('error', msg);
+        },
+    });
+
+    const refundMutation = useMutation({
+        mutationFn: ({
+            orderId,
+            externalRefundTransactionId,
+            reason,
+        }: {
+            orderId: number;
+            externalRefundTransactionId?: string;
+            reason?: string;
+        }) =>
+            adminApi.confirmOrderRefund(orderId, {
+                externalRefundTransactionId: externalRefundTransactionId || undefined,
+                reason: reason || undefined,
+            }),
+        onSuccess: (updatedOrder) => {
+            void queryClient.invalidateQueries({ queryKey: QUERY_KEYS.adminOrders });
+            void queryClient.invalidateQueries({ queryKey: QUERY_KEYS.dashboard });
+            setSelectedOrderId(updatedOrder.id);
+            showToast(
+                'success',
+                `Đã xác nhận hoàn tiền đơn ${updatedOrder.orderCode} -> trạng thái ${updatedOrder.paymentStatus}.`,
+            );
+        },
+        onError: (err: unknown) => {
+            const msg =
+                err instanceof ApiClientError
+                    ? err.message
+                    : 'Chưa thể xác nhận hoàn tiền (đơn vẫn ở trạng thái REFUND_PENDING).';
             showToast('error', msg);
         },
     });
@@ -173,9 +211,34 @@ export default function AdminOrdersPage() {
         setPendingCancelOrder(null);
     };
 
+    const openRefundModal = (order: OrderDto) => {
+        setPendingRefundOrder(order);
+        setManualRefundTxnId('');
+        setRefundReasonInput('');
+        refundDialogRef.current?.showModal();
+    };
+
+    const handleRefundDialogClose = () => {
+        const dialog = refundDialogRef.current;
+        if (!dialog) return;
+        const choice = dialog.returnValue;
+        dialog.returnValue = '';
+
+        if (choice === 'confirm-refund' && pendingRefundOrder) {
+            refundMutation.mutate({
+                orderId: pendingRefundOrder.id,
+                externalRefundTransactionId: manualRefundTxnId.trim() || undefined,
+                reason: refundReasonInput.trim() || undefined,
+            });
+        }
+        setPendingRefundOrder(null);
+    };
+
     const renderTransitionButtons = (order: OrderDto) => {
         const allowed = getAllowedNextOrderStatuses(order.orderStatus, order.paymentStatus);
-        if (allowed.length === 0) {
+        const isRefundPending = order.paymentStatus === PaymentStatus.REFUND_PENDING;
+
+        if (allowed.length === 0 && !isRefundPending) {
             return <span className="text-muted font-12">Đã chốt trạng thái</span>;
         }
 
@@ -186,13 +249,13 @@ export default function AdminOrdersPage() {
                     const isCancel = nextStatus === OrderStatus.CANCELLED;
                     const label =
                         isCancel && order.paymentStatus === PaymentStatus.PAID
-                            ? 'Cancel & Refund'
+                            ? 'Cancel (Chờ hoàn tiền)'
                             : ACTION_BUTTON_LABELS[nextStatus];
                     return (
                         <button
                             key={nextStatus}
                             type="button"
-                            disabled={transitionMutation.isPending}
+                            disabled={transitionMutation.isPending || refundMutation.isPending}
                             className={`btn btn-sm ${meta.btnClass} mr-1 mb-1`}
                             onClick={() => requestStatusTransition(order, nextStatus)}
                         >
@@ -200,6 +263,16 @@ export default function AdminOrdersPage() {
                         </button>
                     );
                 })}
+                {isRefundPending && (
+                    <button
+                        type="button"
+                        disabled={refundMutation.isPending}
+                        className="btn btn-sm btn-warning mr-1 mb-1"
+                        onClick={() => openRefundModal(order)}
+                    >
+                        Xác nhận hoàn tiền VNPay
+                    </button>
+                )}
             </div>
         );
     };
@@ -211,7 +284,7 @@ export default function AdminOrdersPage() {
                     border: 0;
                     border-radius: 6px;
                     padding: 0;
-                    max-width: 480px;
+                    max-width: 520px;
                     width: calc(100% - 32px);
                     box-shadow: 0 12px 32px rgba(0, 0, 0, 0.25);
                 }
@@ -241,10 +314,16 @@ export default function AdminOrdersPage() {
                         {pendingCancelOrder?.paymentStatus === PaymentStatus.PAID ? (
                             <p className="mb-2">
                                 Đơn hàng này <strong>đã thanh toán (PAID)</strong> với tổng tiền{' '}
-                                <strong>{formatUsdPrice(pendingCancelOrder.totalAmount)}</strong>.
-                                Khi xác nhận hủy, hệ thống sẽ đồng thời chuyển trạng thái thanh toán
-                                sang <strong>REFUNDED</strong> và hoàn trả số lượng sản phẩm về kho
-                                trong cùng một giao dịch.
+                                <strong>
+                                    {pendingCancelOrder.totalAmountVnd
+                                        ? formatVndAmount(pendingCancelOrder.totalAmountVnd)
+                                        : formatUsdPrice(pendingCancelOrder.totalAmount)}
+                                </strong>
+                                . Khi hủy, hệ thống sẽ hoàn trả tồn kho, tạo mã đối soát hoàn tiền
+                                và chuyển giao dịch sang{' '}
+                                <strong>REFUND_PENDING (Chờ hoàn tiền)</strong>— chỉ chuyển sang{' '}
+                                <strong>REFUNDED</strong> sau khi VNPay/cổng thanh toán xác nhận
+                                hoàn tiền thành công.
                             </p>
                         ) : (
                             <p className="mb-2">
@@ -255,7 +334,8 @@ export default function AdminOrdersPage() {
                             </p>
                         )}
                         <p className="text-muted small mb-0">
-                            Thao tác này không thể hoàn tác sau khi xác nhận.
+                            Thao tác này sẽ gắn nhãn <code>STAFF_CANCELLED</code> và không thể hoàn
+                            tác.
                         </p>
                     </div>
                     <div className="card-footer text-right">
@@ -270,6 +350,83 @@ export default function AdminOrdersPage() {
                             </button>
                             <button type="submit" value="confirm-cancel" className="btn btn-danger">
                                 Xác nhận hủy đơn
+                            </button>
+                        </form>
+                    </div>
+                </div>
+            </dialog>
+
+            <dialog
+                ref={refundDialogRef}
+                className="admin-confirm-dialog"
+                aria-labelledby="refund-order-dialog-title"
+                onClose={handleRefundDialogClose}
+            >
+                <div className="card mb-0">
+                    <div className="card-header bg-warning text-dark">
+                        <h1 id="refund-order-dialog-title" className="h6 mb-0">
+                            Hoàn tiền & đối soát VNPay — {pendingRefundOrder?.orderCode ?? ''}
+                        </h1>
+                    </div>
+                    <div className="card-body">
+                        <p className="small mb-2">
+                            Mã yêu cầu hoàn tiền (<code>vnp_RequestId</code>):{' '}
+                            <strong>
+                                {pendingRefundOrder?.payments?.[0]?.refundRequestId ||
+                                    'Sẽ cấp tự động'}
+                            </strong>
+                        </p>
+                        <div className="form-group mb-2">
+                            <label
+                                htmlFor="manual-refund-txn-id"
+                                className="small font-weight-bold"
+                            >
+                                Mã giao dịch hoàn tiền VNPay (tùy chọn đối soát Portal)
+                            </label>
+                            <input
+                                id="manual-refund-txn-id"
+                                name="externalRefundTransactionId"
+                                type="text"
+                                className="form-control form-control-sm"
+                                placeholder="Để trống nếu gọi API hoàn tiền tự động qua cổng TT"
+                                autoCorrect="off"
+                                autoCapitalize="none"
+                                spellCheck={false}
+                                value={manualRefundTxnId}
+                                onChange={(e) => setManualRefundTxnId(e.target.value)}
+                            />
+                        </div>
+                        <div className="form-group mb-0">
+                            <label htmlFor="refund-reason-note" className="small font-weight-bold">
+                                Ghi chú hoàn tiền
+                            </label>
+                            <input
+                                id="refund-reason-note"
+                                name="reason"
+                                type="text"
+                                className="form-control form-control-sm"
+                                placeholder="Lý do hoàn tiền / đối soát..."
+                                value={refundReasonInput}
+                                onChange={(e) => setRefundReasonInput(e.target.value)}
+                            />
+                        </div>
+                    </div>
+                    <div className="card-footer text-right">
+                        <form method="dialog" className="d-inline">
+                            <button
+                                type="submit"
+                                value="cancel"
+                                autoFocus
+                                className="btn btn-secondary mr-2"
+                            >
+                                Đóng
+                            </button>
+                            <button
+                                type="submit"
+                                value="confirm-refund"
+                                className="btn btn-warning"
+                            >
+                                Gửi / Xác nhận đã hoàn tiền
                             </button>
                         </form>
                     </div>
@@ -354,6 +511,9 @@ export default function AdminOrdersPage() {
                                                 <div className="text-muted small">
                                                     Ngày tạo:{' '}
                                                     {formatDateTimeVi(selectedOrder.createdAt)}
+                                                    {selectedOrder.cancelReason
+                                                        ? ` · Lý do hủy: ${selectedOrder.cancelReason}`
+                                                        : ''}
                                                 </div>
                                             </div>
                                             <div className="mt-2 mt-md-0">
@@ -410,11 +570,13 @@ export default function AdminOrdersPage() {
                                                             Thanh toán & chuyển trạng thái hợp lệ
                                                         </h6>
                                                         <p className="mb-1">
-                                                            <strong>Tổng tiền đơn:</strong>{' '}
+                                                            <strong>Tổng thanh toán:</strong>{' '}
                                                             <span className="text-danger font-weight-bold">
-                                                                {formatUsdPrice(
-                                                                    selectedOrder.totalAmount,
-                                                                )}
+                                                                {selectedOrder.totalAmountVnd
+                                                                    ? `${formatVndAmount(selectedOrder.totalAmountVnd)} (${formatUsdPrice(selectedOrder.totalAmount)})`
+                                                                    : formatUsdPrice(
+                                                                          selectedOrder.totalAmount,
+                                                                      )}
                                                             </span>
                                                         </p>
                                                         <p className="mb-2">
@@ -494,9 +656,9 @@ export default function AdminOrdersPage() {
                                                                 <th>Transaction Ref</th>
                                                                 <th>Provider</th>
                                                                 <th>Status</th>
-                                                                <th>USD</th>
-                                                                <th>VND</th>
+                                                                <th>VND / USD</th>
                                                                 <th>External Txn ID</th>
+                                                                <th>Refund Req / Refund Txn</th>
                                                             </tr>
                                                         </thead>
                                                         <tbody>
@@ -516,18 +678,27 @@ export default function AdminOrdersPage() {
                                                                         </span>
                                                                     </td>
                                                                     <td>
-                                                                        {formatUsdPrice(
-                                                                            p.amountUsd,
-                                                                        )}
-                                                                    </td>
-                                                                    <td>
                                                                         {p.amountVnd
-                                                                            ? `${Number(p.amountVnd).toLocaleString('vi-VN')} ₫`
-                                                                            : '-'}
+                                                                            ? `${formatVndAmount(p.amountVnd)} (${formatUsdPrice(p.amountUsd)})`
+                                                                            : formatUsdPrice(
+                                                                                  p.amountUsd,
+                                                                              )}
                                                                     </td>
                                                                     <td>
                                                                         {p.externalTransactionId ||
                                                                             '-'}
+                                                                    </td>
+                                                                    <td>
+                                                                        <div>
+                                                                            Req:{' '}
+                                                                            {p.refundRequestId ||
+                                                                                '-'}
+                                                                        </div>
+                                                                        <div>
+                                                                            Txn:{' '}
+                                                                            {p.refundTransactionId ||
+                                                                                '-'}
+                                                                        </div>
                                                                     </td>
                                                                 </tr>
                                                             ))}
@@ -648,7 +819,7 @@ export default function AdminOrdersPage() {
                                                     <th>Customer</th>
                                                     <th>Date</th>
                                                     <th>Items</th>
-                                                    <th>Total</th>
+                                                    <th>Total (VND)</th>
                                                     <th>Payment</th>
                                                     <th>Order Status</th>
                                                     <th>Workflow Actions</th>
@@ -691,7 +862,20 @@ export default function AdminOrdersPage() {
                                                                 )}
                                                             </td>
                                                             <td className="align-center font-weight-bold">
-                                                                {formatUsdPrice(order.totalAmount)}
+                                                                <div>
+                                                                    {order.totalAmountVnd
+                                                                        ? formatVndAmount(
+                                                                              order.totalAmountVnd,
+                                                                          )
+                                                                        : formatUsdPrice(
+                                                                              order.totalAmount,
+                                                                          )}
+                                                                </div>
+                                                                <small className="text-muted">
+                                                                    {formatUsdPrice(
+                                                                        order.totalAmount,
+                                                                    )}
+                                                                </small>
                                                             </td>
                                                             <td className="align-center">
                                                                 <span

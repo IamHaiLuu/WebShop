@@ -16,11 +16,13 @@ import {
     Req,
     Res,
 } from '@nestjs/common';
+import { randomBytes } from 'node:crypto';
 import { ApiOperation, ApiTags } from '@nestjs/swagger';
 import { IsIn, IsNumber, IsOptional } from 'class-validator';
 import type { Response } from 'express';
 import {
     InventoryTxTypeEnum,
+    OrderCancelReasonEnum,
     OrderStatusEnum,
     PaymentProviderEnum,
     PaymentStatusEnum,
@@ -58,6 +60,10 @@ export class CompleteMockPaymentDto {
     simulatedAmountVnd?: number;
 }
 
+export function generateRefundRequestId(orderCode: string): string {
+    return `RFD-${orderCode}-${randomBytes(3).toString('hex').toUpperCase()}`;
+}
+
 @Injectable()
 export class PaymentsService {
     private readonly logger = new Logger(PaymentsService.name);
@@ -78,12 +84,15 @@ export class PaymentsService {
         ]);
     }
 
+    getGatewayProvider(code: PaymentProviderCode): PaymentGatewayProvider | undefined {
+        return this.providers.get(code);
+    }
+
     resolveProvider(requested?: PaymentProviderCode): PaymentGatewayProvider {
         const env = loadAppEnv();
         const code = requested ?? env.PAYMENT_DEFAULT_PROVIDER;
         const provider = this.providers.get(code);
         if (!provider || !provider.isEnabled()) {
-            // Fallback to MOCK in dev/test when VNPay credentials are not configured
             const mock = this.providers.get(PaymentProviderCode.MOCK);
             if (!requested && mock && mock.isEnabled()) {
                 return mock;
@@ -102,14 +111,18 @@ export class PaymentsService {
         paymentId: string;
         transactionRef: string;
         amountUsd: string;
+        amountVndOverride?: number;
+        expiresAt?: Date;
         clientIp: string;
     }): string {
         const env = loadAppEnv();
         const provider = this.resolveProvider(params.providerCode);
-        const { amountVnd, vnpAmountMinor } = convertUsdToVnpayAmounts(
+        const converted = convertUsdToVnpayAmounts(
             params.amountUsd,
             env.VNPAY_EXCHANGE_RATE_USD_TO_VND,
         );
+        const amountVnd = params.amountVndOverride ?? converted.amountVnd;
+        const vnpAmountMinor = amountVnd * 100;
 
         return provider.buildPaymentUrl({
             orderId: params.orderId,
@@ -121,6 +134,7 @@ export class PaymentsService {
             vnpAmountMinor,
             clientIp: params.clientIp,
             description: `Thanh toan don hang ${params.orderCode}`,
+            expiresAt: params.expiresAt,
         });
     }
 
@@ -160,6 +174,9 @@ export class PaymentsService {
 
     /**
      * Idempotent, row-locked payment callback processor shared by VNPay Return, VNPay IPN, and Mock Payment.
+     * - Casts `payments.id` parameter explicitly to `::uuid` for PostgreSQL strict type compatibility.
+     * - Distinguishes auto-expired orders (`RESERVATION_EXPIRED`) from staff-cancelled orders (`STAFF_CANCELLED`).
+     * - Never writes `REFUNDED` prematurely before VNPay/gateway confirms the refund (`REFUND_PENDING` + `refundRequestId`).
      */
     async processVerifiedCallback(
         providerCode: PaymentProviderCode,
@@ -207,8 +224,7 @@ export class PaymentsService {
                 return { kind: 'NOT_FOUND' as const };
             }
 
-            // Canonical lock order: 1. orders FOR UPDATE -> 2. payments FOR UPDATE -> 3. products FOR UPDATE (id ASC)
-            // Guarantees deadlock freedom against updateOrderStatus() and releaseExpiredReservations().
+            // Canonical lock order: 1. orders FOR UPDATE -> 2. payments FOR UPDATE (::uuid) -> 3. products FOR UPDATE (id ASC)
             const lockedOrders = await tx.$queryRaw<
                 Array<{
                     id: number;
@@ -216,9 +232,11 @@ export class PaymentsService {
                     order_status: string;
                     payment_status: string;
                     inventory_released_at: Date | null;
+                    cancel_reason: string | null;
                 }>
             >`
-                SELECT "id", "order_code", "order_status"::text, "payment_status"::text, "inventory_released_at"
+                SELECT "id", "order_code", "order_status"::text, "payment_status"::text,
+                       "inventory_released_at", "cancel_reason"::text
                 FROM "orders"
                 WHERE "id" = ${paymentRef.orderId}
                 FOR UPDATE
@@ -236,11 +254,13 @@ export class PaymentsService {
                     amount_vnd: string | null;
                     amount_usd: string;
                     external_transaction_id: string | null;
+                    refund_request_id: string | null;
                 }>
             >`
-                SELECT "id", "order_id", "status"::text, "amount_vnd"::text, "amount_usd"::text, "external_transaction_id"
+                SELECT "id"::text, "order_id", "status"::text, "amount_vnd"::text, "amount_usd"::text,
+                       "external_transaction_id", "refund_request_id"
                 FROM "payments"
-                WHERE "id" = ${paymentRef.id}
+                WHERE "id" = ${paymentRef.id}::uuid
                 FOR UPDATE
             `;
 
@@ -264,9 +284,12 @@ export class PaymentsService {
                     transactionId: payRow.external_transaction_id,
                 };
             }
-            if (payRow.status === PaymentStatusEnum.REFUNDED) {
+            if (
+                payRow.status === PaymentStatusEnum.REFUND_PENDING ||
+                payRow.status === PaymentStatusEnum.REFUNDED
+            ) {
                 return {
-                    kind: 'ALREADY_REFUNDED' as const,
+                    kind: 'ALREADY_REFUND_FLOW' as const,
                     order,
                     amountVnd: payRow.amount_vnd,
                     transactionId: payRow.external_transaction_id,
@@ -310,6 +333,8 @@ export class PaymentsService {
                     data: {
                         paymentStatus: PaymentStatusEnum.FAILED,
                         orderStatus: OrderStatusEnum.CANCELLED,
+                        cancelReason: OrderCancelReasonEnum.PAYMENT_AMOUNT_MISMATCH,
+                        cancelledAt: new Date(),
                         reservationExpiresAt: null,
                     },
                 });
@@ -331,11 +356,64 @@ export class PaymentsService {
                     lockedOrder.order_status === OrderStatusEnum.CANCELLED ||
                     lockedOrder.inventory_released_at !== null;
 
-                // Race recovery: if expiry/cancel released stock just before the paid callback arrived,
-                // lock products in ascending ID order and re-reserve if stock is still available;
-                // otherwise mark both order & payment as REFUNDED so stock never goes negative and
-                // cancelled orders never sit in PAID state.
                 if (wasCancelledOrReleased) {
+                    const wasActivelyCancelledByStaffOrCustomer =
+                        lockedOrder.cancel_reason === OrderCancelReasonEnum.STAFF_CANCELLED ||
+                        lockedOrder.cancel_reason === OrderCancelReasonEnum.CUSTOMER_CANCELLED;
+
+                    // Case A: Order was actively cancelled by staff/customer before payment callback arrived.
+                    // Do NOT resurrect the cancelled order even if stock is available; record externalTransactionId
+                    // and mark REFUND_PENDING for VNPay refund reconciliation.
+                    if (wasActivelyCancelledByStaffOrCustomer) {
+                        const refundReqId =
+                            payRow.refund_request_id ??
+                            generateRefundRequestId(lockedOrder.order_code);
+
+                        await this.inventoryService.releaseOrderReservationInTx(
+                            tx,
+                            order.id,
+                            `Late payment arrived after staff/customer cancellation (${extTxn})`,
+                        );
+                        await tx.payment.update({
+                            where: { id: payRow.id },
+                            data: {
+                                status: PaymentStatusEnum.REFUND_PENDING,
+                                externalTransactionId: extTxn,
+                                refundRequestId: refundReqId,
+                                refundRequestedAt: new Date(),
+                                refundReason: `Late payment received after ${lockedOrder.cancel_reason} (${extTxn})`,
+                                responseCode: verified.responseCode,
+                                paidAt: new Date(),
+                                callbackPayload: {
+                                    provider: providerCode,
+                                    responseCode: verified.responseCode,
+                                    lateCallbackAfterManualCancel: true,
+                                    cancelReason: lockedOrder.cancel_reason,
+                                    refundRequestId: refundReqId,
+                                    verifiedAt: new Date().toISOString(),
+                                } as Prisma.InputJsonValue,
+                            },
+                        });
+                        await tx.order.update({
+                            where: { id: order.id },
+                            data: {
+                                orderStatus: OrderStatusEnum.CANCELLED,
+                                paymentStatus: PaymentStatusEnum.REFUND_PENDING,
+                                reservationExpiresAt: null,
+                                vnpayTransactionId: extTxn,
+                            },
+                        });
+                        return {
+                            kind: 'LATE_PAID_STAFF_CANCELLED_REFUND_PENDING' as const,
+                            order,
+                            amountVnd: payRow.amount_vnd,
+                            transactionId: extTxn,
+                            refundRequestId: refundReqId,
+                        };
+                    }
+
+                    // Case B: Order auto-expired (`RESERVATION_EXPIRED`). Re-reserve stock if still available;
+                    // otherwise mark REFUND_PENDING (never REFUNDED until gateway confirms!).
                     const neededByProduct = new Map<number, number>();
                     for (const item of order.items) {
                         if (!item.productId) continue;
@@ -377,22 +455,30 @@ export class PaymentsService {
                     }
 
                     if (!canReReserveAll) {
+                        const refundReqId =
+                            payRow.refund_request_id ??
+                            generateRefundRequestId(lockedOrder.order_code);
+
                         await this.inventoryService.releaseOrderReservationInTx(
                             tx,
                             order.id,
-                            `Late payment arrived after cancellation with insufficient stock (${extTxn})`,
+                            `Late payment arrived after expiry with insufficient stock (${extTxn})`,
                         );
                         await tx.payment.update({
                             where: { id: payRow.id },
                             data: {
-                                status: PaymentStatusEnum.REFUNDED,
+                                status: PaymentStatusEnum.REFUND_PENDING,
                                 externalTransactionId: extTxn,
+                                refundRequestId: refundReqId,
+                                refundRequestedAt: new Date(),
+                                refundReason: `Late payment after reservation expiry — out of stock (${extTxn})`,
                                 responseCode: verified.responseCode,
                                 paidAt: new Date(),
                                 callbackPayload: {
                                     provider: providerCode,
                                     responseCode: verified.responseCode,
-                                    lateCallbackRefundRequired: true,
+                                    lateCallbackAfterExpiryOutOfStock: true,
+                                    refundRequestId: refundReqId,
                                     verifiedAt: new Date().toISOString(),
                                 } as Prisma.InputJsonValue,
                             },
@@ -401,16 +487,17 @@ export class PaymentsService {
                             where: { id: order.id },
                             data: {
                                 orderStatus: OrderStatusEnum.CANCELLED,
-                                paymentStatus: PaymentStatusEnum.REFUNDED,
+                                paymentStatus: PaymentStatusEnum.REFUND_PENDING,
                                 reservationExpiresAt: null,
                                 vnpayTransactionId: extTxn,
                             },
                         });
                         return {
-                            kind: 'LATE_PAID_REFUNDED' as const,
+                            kind: 'LATE_PAID_EXPIRED_OOS_REFUND_PENDING' as const,
                             order,
                             amountVnd: payRow.amount_vnd,
                             transactionId: extTxn,
+                            refundRequestId: refundReqId,
                         };
                     }
 
@@ -430,7 +517,7 @@ export class PaymentsService {
                                     type: InventoryTxTypeEnum.RESERVE,
                                     quantityDelta: -qty,
                                     balanceAfter: reserved.quantity,
-                                    note: `Re-reserved stock on late payment confirmation (${extTxn})`,
+                                    note: `Re-reserved stock on late payment confirmation after expiry (${extTxn})`,
                                 },
                             });
                         }
@@ -460,6 +547,9 @@ export class PaymentsService {
                         orderStatus: OrderStatusEnum.CONFIRMED,
                         inventoryReleasedAt: null,
                         reservationExpiresAt: null,
+                        cancelReason: null,
+                        cancelledByUserId: null,
+                        cancelledAt: null,
                         vnpayTransactionId: extTxn,
                     },
                 });
@@ -510,6 +600,8 @@ export class PaymentsService {
                 data: {
                     paymentStatus: PaymentStatusEnum.FAILED,
                     orderStatus: OrderStatusEnum.CANCELLED,
+                    cancelReason: OrderCancelReasonEnum.PAYMENT_FAILED,
+                    cancelledAt: new Date(),
                     reservationExpiresAt: null,
                 },
             });
@@ -579,10 +671,10 @@ export class PaymentsService {
             };
         }
 
-        if (txOutcome.kind === 'ALREADY_REFUNDED') {
+        if (txOutcome.kind === 'ALREADY_REFUND_FLOW') {
             return {
                 rspCode: '02',
-                message: 'Order already cancelled and refunded',
+                message: 'Order already cancelled and in refund workflow',
                 orderId: txOutcome.order.id,
                 orderCode: txOutcome.order.orderCode,
                 status: 'FAILED',
@@ -607,26 +699,37 @@ export class PaymentsService {
             };
         }
 
-        if (txOutcome.kind === 'LATE_PAID_REFUNDED') {
+        if (
+            txOutcome.kind === 'LATE_PAID_STAFF_CANCELLED_REFUND_PENDING' ||
+            txOutcome.kind === 'LATE_PAID_EXPIRED_OOS_REFUND_PENDING'
+        ) {
             await Promise.all([
                 this.redis.invalidateByPrefix('cache:dashboard:'),
                 this.productsService.invalidateProductCaches(),
             ]);
             await this.auditLogs.record({
                 actorUserId: txOutcome.order.userId,
-                action: 'PAYMENT_LATE_REFUNDED_OUT_OF_STOCK',
+                action:
+                    txOutcome.kind === 'LATE_PAID_STAFF_CANCELLED_REFUND_PENDING'
+                        ? 'PAYMENT_LATE_AFTER_STAFF_CANCEL_REFUND_PENDING'
+                        : 'PAYMENT_LATE_OUT_OF_STOCK_REFUND_PENDING',
                 entityType: 'Order',
                 entityId: txOutcome.order.id,
                 metadata: {
                     orderCode: txOutcome.order.orderCode,
                     provider: providerCode,
                     transactionRef: verified.transactionRef,
+                    externalTransactionId: txOutcome.transactionId,
+                    refundRequestId: txOutcome.refundRequestId,
                 },
                 ipAddress,
             });
             return {
                 rspCode: '00',
-                message: 'Order expired and out of stock; payment marked as REFUNDED',
+                message:
+                    txOutcome.kind === 'LATE_PAID_STAFF_CANCELLED_REFUND_PENDING'
+                        ? 'Order was cancelled by staff; payment recorded as REFUND_PENDING for refund reconciliation'
+                        : 'Order expired and out of stock; payment recorded as REFUND_PENDING for refund reconciliation',
                 orderId: txOutcome.order.id,
                 orderCode: txOutcome.order.orderCode,
                 status: 'FAILED',
@@ -665,6 +768,172 @@ export class PaymentsService {
             transactionId: txOutcome.transactionId ?? null,
             responseCode: verified.responseCode,
             alreadyProcessed: false,
+        };
+    }
+
+    /**
+     * Executes gateway refund (`VNPayPaymentProvider.requestRefund` / `MockPaymentProvider.requestRefund`)
+     * OR records a verified VNPay Merchant Portal refund transaction ID, transitioning `REFUND_PENDING` -> `REFUNDED`
+     * ONLY after gateway confirmation. Never holds a DB transaction open while calling external VNPay HTTP endpoints.
+     */
+    async executeOrConfirmOrderRefund(params: {
+        orderId: number;
+        actor: AuthenticatedSessionUser;
+        externalRefundTransactionId?: string;
+        reason?: string;
+        clientIp?: string;
+    }): Promise<{ refundTransactionId: string; refundRequestId: string }> {
+        const order = await this.prisma.order.findUnique({
+            where: { id: params.orderId },
+            include: { payments: { orderBy: { createdAt: 'desc' } } },
+        });
+        if (!order) {
+            throw new NotFoundException('Không tìm thấy đơn hàng.');
+        }
+
+        const pendingRefundPayment = order.payments.find(
+            (p) => p.status === PaymentStatusEnum.REFUND_PENDING,
+        );
+        if (!pendingRefundPayment || order.paymentStatus !== PaymentStatusEnum.REFUND_PENDING) {
+            throw new BadRequestException(
+                `Đơn hàng #${order.id} hiện ở trạng thái thanh toán ${order.paymentStatus} (chỉ có thể xác nhận hoàn tiền cho đơn ở trạng thái REFUND_PENDING).`,
+            );
+        }
+
+        const refundRequestId =
+            pendingRefundPayment.refundRequestId ?? generateRefundRequestId(order.orderCode);
+        const manualTxnId = params.externalRefundTransactionId?.trim();
+        let confirmedRefundTxnId: string;
+        let confirmationSource: 'GATEWAY_API' | 'MERCHANT_PORTAL_RECONCILIATION';
+        let gatewayPayload: Record<string, unknown> | undefined;
+
+        if (manualTxnId) {
+            if (manualTxnId.length < 4) {
+                throw new BadRequestException(
+                    'Mã giao dịch hoàn tiền đối soát từ VNPay phải có ít nhất 4 ký tự.',
+                );
+            }
+            confirmedRefundTxnId = manualTxnId;
+            confirmationSource = 'MERCHANT_PORTAL_RECONCILIATION';
+        } else {
+            const providerCode = pendingRefundPayment.provider as unknown as PaymentProviderCode;
+            const provider = this.providers.get(providerCode);
+            if (!provider) {
+                throw new BadRequestException(
+                    `Không tìm thấy cổng thanh toán ${providerCode} để gửi yêu cầu hoàn tiền.`,
+                );
+            }
+
+            const amountVnd = Number(pendingRefundPayment.amountVnd?.toFixed(0) ?? '0');
+            const gatewayRes = await provider.requestRefund({
+                refundRequestId,
+                transactionRef: pendingRefundPayment.transactionRef,
+                externalTransactionId: pendingRefundPayment.externalTransactionId,
+                amountVnd,
+                vnpAmountMinor: Math.round(amountVnd * 100),
+                originalPaidAt: pendingRefundPayment.paidAt ?? pendingRefundPayment.createdAt,
+                actorUsername: params.actor.username,
+                clientIp: params.clientIp || '127.0.0.1',
+                reason:
+                    params.reason?.trim() ||
+                    pendingRefundPayment.refundReason ||
+                    `Hoan tien don hang ${order.orderCode}`,
+            });
+
+            if (!gatewayRes.isConfirmed || !gatewayRes.refundTransactionId) {
+                await this.prisma.payment.update({
+                    where: { id: pendingRefundPayment.id },
+                    data: {
+                        refundRequestId,
+                        callbackPayload: {
+                            ...((pendingRefundPayment.callbackPayload as Record<string, unknown>) ??
+                                {}),
+                            lastRefundAttemptAt: new Date().toISOString(),
+                            lastRefundResponseCode: gatewayRes.responseCode,
+                            lastRefundMessage: gatewayRes.message,
+                            ...(gatewayRes.rawPayload
+                                ? { lastRefundRawPayload: gatewayRes.rawPayload }
+                                : {}),
+                        } as Prisma.InputJsonValue,
+                    },
+                });
+                throw new BadRequestException(gatewayRes.message);
+            }
+
+            confirmedRefundTxnId = gatewayRes.refundTransactionId;
+            confirmationSource = 'GATEWAY_API';
+            gatewayPayload = gatewayRes.rawPayload;
+        }
+
+        await this.prisma.$transaction(async (tx) => {
+            await tx.$queryRaw`
+                SELECT "id"
+                FROM "orders"
+                WHERE "id" = ${order.id}
+                FOR UPDATE
+            `;
+            const lockedPay = await tx.$queryRaw<Array<{ id: string; status: string }>>`
+                SELECT "id"::text, "status"::text
+                FROM "payments"
+                WHERE "id" = ${pendingRefundPayment.id}::uuid
+                FOR UPDATE
+            `;
+
+            if (!lockedPay[0] || lockedPay[0].status !== PaymentStatusEnum.REFUND_PENDING) {
+                throw new BadRequestException(
+                    'Trạng thái giao dịch hoàn tiền đã thay đổi bởi yêu cầu khác.',
+                );
+            }
+
+            await tx.payment.update({
+                where: { id: pendingRefundPayment.id },
+                data: {
+                    status: PaymentStatusEnum.REFUNDED,
+                    refundRequestId,
+                    refundTransactionId: confirmedRefundTxnId,
+                    refundedAt: new Date(),
+                    ...(params.reason?.trim() ? { refundReason: params.reason.trim() } : {}),
+                    callbackPayload: {
+                        ...((pendingRefundPayment.callbackPayload as Record<string, unknown>) ??
+                            {}),
+                        refundConfirmedAt: new Date().toISOString(),
+                        refundConfirmationSource: confirmationSource,
+                        refundConfirmedBy: params.actor.username,
+                        refundTransactionId: confirmedRefundTxnId,
+                        ...(gatewayPayload ? { refundGatewayResponse: gatewayPayload } : {}),
+                    } as Prisma.InputJsonValue,
+                },
+            });
+
+            await tx.order.update({
+                where: { id: order.id },
+                data: {
+                    paymentStatus: PaymentStatusEnum.REFUNDED,
+                },
+            });
+        });
+
+        await this.redis.invalidateByPrefix('cache:dashboard:');
+        await this.auditLogs.record({
+            actorUserId: params.actor.userId,
+            action:
+                confirmationSource === 'GATEWAY_API'
+                    ? 'ORDER_REFUND_CONFIRMED_BY_GATEWAY'
+                    : 'ORDER_REFUND_RECONCILED_MANUALLY',
+            entityType: 'Order',
+            entityId: order.id,
+            metadata: {
+                orderCode: order.orderCode,
+                refundRequestId,
+                refundTransactionId: confirmedRefundTxnId,
+                confirmationSource,
+            },
+            ipAddress: params.clientIp,
+        });
+
+        return {
+            refundRequestId,
+            refundTransactionId: confirmedRefundTxnId,
         };
     }
 
@@ -708,7 +977,6 @@ export class PaymentsService {
             dto.simulatedAmountVnd !== undefined ? dto.simulatedAmountVnd : expectedVnd;
         const amountMinor = Math.round(effectiveVnd * 100);
 
-        // Construct signed callback for MockPaymentProvider using official expected minor units
         const mockProvider = this.providers.get(PaymentProviderCode.MOCK) as MockPaymentProvider;
         const urlStr = mockProvider.buildPaymentUrl({
             orderId: payment.orderId,

@@ -4,6 +4,8 @@ import {
     Controller,
     Get,
     Headers,
+    HttpCode,
+    HttpStatus,
     Param,
     ParseIntPipe,
     Patch,
@@ -19,7 +21,11 @@ import {
     type RequestWithAuth,
     Roles,
 } from '../../../common/decorators/auth.decorators';
-import { CreateCheckoutDto, UpdateOrderStatusDto } from '../application/dto/orders.dto';
+import {
+    ConfirmOrderRefundDto,
+    CreateCheckoutDto,
+    UpdateOrderStatusDto,
+} from '../application/dto/orders.dto';
 import { OrdersService } from '../application/services/orders.service';
 
 @ApiTags('Orders')
@@ -78,6 +84,19 @@ export class OrdersController {
         return this.ordersService.getOrderById(id, user);
     }
 
+    @Post(':id/pay')
+    @HttpCode(HttpStatus.OK)
+    @ApiOperation({
+        summary: 'Continue payment for an active PENDING order before its reservation expires',
+    })
+    async continuePayment(
+        @Param('id', ParseIntPipe) id: number,
+        @CurrentUser() user: AuthenticatedSessionUser,
+        @Req() req: RequestWithAuth,
+    ) {
+        return this.ordersService.continuePayment(id, user, req.ip || '127.0.0.1');
+    }
+
     @Roles(RoleCode.ADMIN, RoleCode.STAFF)
     @Patch(':id/status')
     @ApiOperation({ summary: 'Update order workflow status (Admin & Staff only)' })
@@ -88,5 +107,21 @@ export class OrdersController {
         @Req() req: RequestWithAuth,
     ) {
         return this.ordersService.updateStatusByStaff(id, dto.orderStatus, actor, req.ip);
+    }
+
+    @Roles(RoleCode.ADMIN, RoleCode.STAFF)
+    @Post(':id/refund')
+    @HttpCode(HttpStatus.OK)
+    @ApiOperation({
+        summary:
+            'Execute gateway refund or record verified VNPay refund transaction code to move REFUND_PENDING -> REFUNDED',
+    })
+    async confirmRefund(
+        @Param('id', ParseIntPipe) id: number,
+        @Body() dto: ConfirmOrderRefundDto,
+        @CurrentUser() actor: AuthenticatedSessionUser,
+        @Req() req: RequestWithAuth,
+    ) {
+        return this.ordersService.confirmOrderRefund(id, dto, actor, req.ip);
     }
 }

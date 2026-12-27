@@ -55,6 +55,8 @@ const envSchema = z.object({
 
     ORDER_RESERVATION_TTL_MINUTES: z.coerce.number().int().positive().default(15),
     DEFAULT_CURRENCY: z.string().default('USD'),
+    SHIPPING_FEE_VN_USD: z.coerce.number().min(0).default(0),
+    SHIPPING_FEE_INTL_USD: z.coerce.number().min(0).default(15),
 
     PAYMENT_DEFAULT_PROVIDER: z.nativeEnum(PaymentProviderCode).default(PaymentProviderCode.MOCK),
     PAYMENT_MOCK_ENABLED: booleanFromEnv.default(true),
@@ -63,6 +65,9 @@ const envSchema = z.object({
     VNPAY_TMN_CODE: z.string().optional().default(''),
     VNPAY_HASH_SECRET: z.string().optional().default(''),
     VNPAY_URL: z.string().default('https://sandbox.vnpayment.vn/paymentv2/vpcpay.html'),
+    VNPAY_API_URL: z
+        .string()
+        .default('https://sandbox.vnpayment.vn/merchant_webapi/api/transaction'),
     VNPAY_RETURN_URL: z.string().default('http://localhost:8080/api/v1/payments/vnpay/return'),
     VNPAY_IPN_URL: z.string().default('http://localhost:8080/api/v1/payments/vnpay/ipn'),
     VNPAY_EXCHANGE_RATE_USD_TO_VND: z.coerce.number().positive().default(25000),

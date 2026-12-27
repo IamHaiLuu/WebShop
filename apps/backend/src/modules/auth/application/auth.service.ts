@@ -78,6 +78,11 @@ export class AuthService {
                 ),
                 mockEnabled: env.PAYMENT_MOCK_ENABLED,
             },
+            checkoutConfig: {
+                exchangeRateUsdToVnd: env.VNPAY_EXCHANGE_RATE_USD_TO_VND,
+                domesticShippingFeeUsd: env.SHIPPING_FEE_VN_USD.toFixed(2),
+                internationalShippingFeeUsd: env.SHIPPING_FEE_INTL_USD.toFixed(2),
+            },
         };
     }
 
@@ -240,6 +245,11 @@ export class AuthService {
                     env.VNPAY_ENABLED && env.VNPAY_TMN_CODE && env.VNPAY_HASH_SECRET,
                 ),
                 mockEnabled: env.PAYMENT_MOCK_ENABLED,
+            },
+            checkoutConfig: {
+                exchangeRateUsdToVnd: env.VNPAY_EXCHANGE_RATE_USD_TO_VND,
+                domesticShippingFeeUsd: env.SHIPPING_FEE_VN_USD.toFixed(2),
+                internationalShippingFeeUsd: env.SHIPPING_FEE_INTL_USD.toFixed(2),
             },
         };
     }

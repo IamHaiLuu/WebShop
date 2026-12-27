@@ -1,6 +1,12 @@
 import { BadRequestException, Injectable, Logger, Module } from '@nestjs/common';
 import { Cron } from '@nestjs/schedule';
-import { InventoryTxTypeEnum, OrderStatusEnum, PaymentStatusEnum, Prisma } from '@prisma/client';
+import {
+    InventoryTxTypeEnum,
+    OrderCancelReasonEnum,
+    OrderStatusEnum,
+    PaymentStatusEnum,
+    Prisma,
+} from '@prisma/client';
 import { PrismaService } from '../../infrastructure/prisma/prisma.service';
 import { ProductsModule, ProductsService } from '../products/products.module';
 
@@ -167,7 +173,7 @@ export class InventoryService {
                     const lockedPayments = await tx.$queryRaw<
                         Array<{ id: string; status: string }>
                     >`
-            SELECT "id", "status"::text
+            SELECT "id"::text, "status"::text
             FROM "payments"
             WHERE "order_id" = ${ord.id}
             ORDER BY "created_at" ASC
@@ -175,15 +181,18 @@ export class InventoryService {
           `;
 
                     const fresh = lockedOrders[0];
-                    const hasPaidPayment = lockedPayments.some(
-                        (p) => p.status === PaymentStatusEnum.PAID,
+                    const hasPaidOrRefundPayment = lockedPayments.some(
+                        (p) =>
+                            p.status === PaymentStatusEnum.PAID ||
+                            p.status === PaymentStatusEnum.REFUND_PENDING ||
+                            p.status === PaymentStatusEnum.REFUNDED,
                     );
 
                     if (
                         fresh.order_status !== OrderStatusEnum.PENDING ||
                         fresh.payment_status !== PaymentStatusEnum.PENDING ||
                         fresh.inventory_released_at !== null ||
-                        hasPaidPayment ||
+                        hasPaidOrRefundPayment ||
                         !fresh.reservation_expires_at ||
                         fresh.reservation_expires_at >= new Date()
                     ) {
@@ -195,6 +204,8 @@ export class InventoryService {
                         data: {
                             orderStatus: OrderStatusEnum.CANCELLED,
                             paymentStatus: PaymentStatusEnum.CANCELLED,
+                            cancelReason: OrderCancelReasonEnum.RESERVATION_EXPIRED,
+                            cancelledAt: new Date(),
                             reservationExpiresAt: null,
                         },
                     });

@@ -1,6 +1,10 @@
 /**
  * Automated HTTP 404 Regression Check for Next.js Production Build
- * Verifies that nonexistent Storefront URLs return real HTTP status 404 (not 200 OK).
+ * Verifies that:
+ *   1) Nonexistent Storefront routes return real HTTP 404 (not 200 OK).
+ *   2) Nonexistent product detail URLs (`/product/detail/99999999`) return real HTTP 404.
+ *   3) Invalid non-numeric product detail URLs (`/product/detail/not-a-number`) return real HTTP 404.
+ *   4) Existing product detail URLs (`/product/detail/1001`) return HTTP 200.
  *
  * Usage:
  *   node scripts/test-frontend-404.mjs
@@ -8,6 +12,7 @@
  */
 
 import { spawn } from 'node:child_process';
+import http from 'node:http';
 import net from 'node:net';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -28,6 +33,73 @@ function getFreePort() {
     });
 }
 
+function startMockBackendApi() {
+    const sampleProduct1001 = {
+        id: 1001,
+        name: 'Aniseed Syrup',
+        price: '190.00',
+        priceNumber: 190,
+        currency: 'USD',
+        quantity: 15,
+        available: true,
+        imageUrl: '/assets/img/logo.png',
+        thumbnailUrl: '/assets/img/logo.png',
+        primaryMediaId: null,
+        categoryId: '1000',
+        category: {
+            id: '1000',
+            name: 'Đồng hồ đeo tay',
+            note: 'Đồng hồ',
+            description: 'Đồng hồ đeo tay chất lượng cao',
+        },
+        createDate: '2025-06-20',
+        createdAt: '2025-06-20T00:00:00.000Z',
+        updatedAt: '2025-06-20T00:00:00.000Z',
+        relatedProducts: [],
+    };
+
+    const srv = http.createServer((req, res) => {
+        const url = new URL(req.url || '/', 'http://127.0.0.1');
+        res.setHeader('Content-Type', 'application/json; charset=utf-8');
+
+        if (url.pathname === '/api/v1/products/1001') {
+            res.writeHead(200);
+            res.end(JSON.stringify({ success: true, data: sampleProduct1001 }));
+            return;
+        }
+        if (url.pathname.startsWith('/api/v1/products/')) {
+            res.writeHead(404);
+            res.end(
+                JSON.stringify({
+                    success: false,
+                    statusCode: 404,
+                    error: 'NotFoundException',
+                    message: 'Không tìm thấy sản phẩm.',
+                }),
+            );
+            return;
+        }
+        if (url.pathname === '/api/v1/categories') {
+            res.writeHead(200);
+            res.end(JSON.stringify({ success: true, data: [] }));
+            return;
+        }
+        res.writeHead(404);
+        res.end(JSON.stringify({ success: false, statusCode: 404, message: 'Not Found' }));
+    });
+
+    return new Promise((resolve) => {
+        srv.listen(0, '127.0.0.1', () => {
+            const addr = srv.address();
+            const port = typeof addr === 'object' && addr ? addr.port : 0;
+            resolve({
+                internalApiUrl: `http://127.0.0.1:${port}/api/v1`,
+                close: () => new Promise((done) => srv.close(() => done())),
+            });
+        });
+    });
+}
+
 async function waitForServer(baseUrl, timeoutMs = 25000) {
     const deadline = Date.now() + timeoutMs;
     while (Date.now() < deadline) {
@@ -44,37 +116,55 @@ async function waitForServer(baseUrl, timeoutMs = 25000) {
     throw new Error(`Timed out waiting for Next.js server at ${baseUrl}`);
 }
 
-async function assertReal404(baseUrl) {
-    const targetUrl = `${baseUrl.replace(/\/$/, '')}/__nonexistent_route_404_regression_check__`;
+async function assertRouteStatus(baseUrl, routePath, expectedStatus, mustContainText) {
+    const targetUrl = `${baseUrl.replace(/\/$/, '')}${routePath}`;
     const res = await fetch(targetUrl, { redirect: 'manual' });
     const html = await res.text();
 
-    if (res.status !== 404) {
+    if (res.status !== expectedStatus) {
         throw new Error(
-            `HTTP 404 Regression Failed! Expected status 404 for ${targetUrl}, but received HTTP ${res.status}.`,
+            `HTTP Status Regression Failed! Expected status ${expectedStatus} for ${targetUrl}, but received HTTP ${res.status}.`,
         );
     }
-    if (!html.includes('404')) {
+    if (mustContainText && !html.includes(mustContainText)) {
         throw new Error(
-            `HTTP 404 page body for ${targetUrl} did not contain expected 404 content.`,
+            `Response body for ${targetUrl} did not contain expected text "${mustContainText}".`,
         );
     }
+
+    return {
+        path: routePath,
+        httpStatus: res.status,
+    };
+}
+
+async function runChecks(baseUrl) {
+    const results = [];
+    results.push(
+        await assertRouteStatus(baseUrl, '/__nonexistent_route_404_regression_check__', 404, '404'),
+    );
+    results.push(await assertRouteStatus(baseUrl, '/product/detail/99999999', 404, '404'));
+    results.push(
+        await assertRouteStatus(baseUrl, '/product/detail/not-a-valid-product-id', 404, '404'),
+    );
+    results.push(await assertRouteStatus(baseUrl, '/product/detail/1001', 200, 'Product Details'));
 
     console.log(
         JSON.stringify({
             status: 'ok',
-            checkedUrl: targetUrl,
-            httpStatus: res.status,
+            baseUrl,
+            checks: results,
         }),
     );
 }
 
 async function main() {
     if (process.env.FRONTEND_BASE_URL) {
-        await assertReal404(process.env.FRONTEND_BASE_URL);
+        await runChecks(process.env.FRONTEND_BASE_URL);
         return;
     }
 
+    const mockApi = await startMockBackendApi();
     const port = await getFreePort();
     const baseUrl = `http://127.0.0.1:${port}`;
     const child = spawn(
@@ -85,6 +175,7 @@ async function main() {
             env: {
                 ...process.env,
                 NODE_ENV: 'production',
+                INTERNAL_API_URL: mockApi.internalApiUrl,
             },
             stdio: ['ignore', 'pipe', 'pipe'],
         },
@@ -92,9 +183,10 @@ async function main() {
 
     try {
         await waitForServer(baseUrl);
-        await assertReal404(baseUrl);
+        await runChecks(baseUrl);
     } finally {
         child.kill('SIGTERM');
+        await mockApi.close();
     }
 }
 

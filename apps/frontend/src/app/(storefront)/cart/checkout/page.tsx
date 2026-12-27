@@ -1,10 +1,15 @@
 'use client';
 
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useQueryClient } from '@tanstack/react-query';
-import { formatUsdPrice } from '@webshop/shared-utils';
+import {
+    calculateCheckoutPricing,
+    convertUsdToVnpayAmounts,
+    formatUsdPrice,
+    formatVndAmount,
+} from '@webshop/shared-utils';
 import { QUERY_KEYS, useAuthSession, useCart } from '../../../../hooks/use-shop-queries';
 import { shoppingApi } from '../../../../services/shopping.service';
 import { useToastStore } from '../../../../stores/toast.store';
@@ -40,11 +45,28 @@ export default function CheckoutPage() {
     }, [sessionLoading, isAuthenticated, router]);
 
     const items = cart?.items ?? [];
-    const totalAmount = cart?.totalAmount ?? '0.00';
+    const cartSubtotalUsd = cart?.totalAmount ?? '0.00';
+
+    const pricing = useMemo(
+        () =>
+            calculateCheckoutPricing(cartSubtotalUsd, country, {
+                exchangeRateUsdToVnd: session?.checkoutConfig?.exchangeRateUsdToVnd ?? 25000,
+                domesticShippingFeeUsd: session?.checkoutConfig?.domesticShippingFeeUsd ?? '0.00',
+                internationalShippingFeeUsd:
+                    session?.checkoutConfig?.internationalShippingFeeUsd ?? '15.00',
+            }),
+        [
+            cartSubtotalUsd,
+            country,
+            session?.checkoutConfig?.exchangeRateUsdToVnd,
+            session?.checkoutConfig?.domesticShippingFeeUsd,
+            session?.checkoutConfig?.internationalShippingFeeUsd,
+        ],
+    );
 
     useEffect(() => {
         idempotencyKeyRef.current = createCheckoutIdempotencyKey();
-    }, [totalAmount]);
+    }, [pricing.totalUsd]);
 
     if (sessionLoading || !isAuthenticated || !session?.user) {
         return <div className="container py-5 text-center">Đang kiểm tra phiên đăng nhập...</div>;
@@ -75,7 +97,7 @@ export default function CheckoutPage() {
                     country,
                     postalCode: postalCode.trim(),
                     confirmPriceChange,
-                    expectedTotalUsd: totalAmount,
+                    expectedTotalUsd: pricing.totalUsd,
                     idempotencyKey: attemptKey,
                 },
                 attemptKey,
@@ -152,7 +174,9 @@ export default function CheckoutPage() {
                                                 disabled={isSubmitting}
                                                 onClick={() => void handlePurchase(true)}
                                             >
-                                                Xác nhận giá mới và tiếp tục thanh toán
+                                                Xác nhận giá mới (
+                                                {formatVndAmount(pricing.totalVnd)}) và tiếp tục
+                                                thanh toán
                                             </button>
                                         </div>
                                     )}
@@ -288,7 +312,7 @@ export default function CheckoutPage() {
                                                 >
                                                     {isSubmitting
                                                         ? 'Đang xử lý...'
-                                                        : 'Thanh toán VNPAY'}
+                                                        : `Thanh toán VNPAY (${formatVndAmount(pricing.totalVnd)})`}
                                                 </button>
                                                 <Link className="btn-return ms-3" href="/cart/view">
                                                     Return to cart
@@ -303,45 +327,82 @@ export default function CheckoutPage() {
                         <div className="col-lg-5">
                             <div className="shipping-cart-subtotal-wrapper">
                                 <div className="shipping-cart-subtotal">
-                                    {items.map((item) => (
-                                        <div className="shipping-cart-item" key={item.productId}>
-                                            <div className="thumb">
-                                                <img
-                                                    src={item.product.thumbnailUrl}
-                                                    alt={item.product.name}
-                                                />
-                                                <span className="quantity">{item.quantity}</span>
+                                    {items.map((item) => {
+                                        const lineVnd = convertUsdToVnpayAmounts(
+                                            item.subtotal,
+                                            pricing.exchangeRateUsdToVnd,
+                                        ).amountVnd;
+                                        return (
+                                            <div
+                                                className="shipping-cart-item"
+                                                key={item.productId}
+                                            >
+                                                <div className="thumb">
+                                                    <img
+                                                        src={item.product.thumbnailUrl}
+                                                        alt={item.product.name}
+                                                    />
+                                                    <span className="quantity">
+                                                        {item.quantity}
+                                                    </span>
+                                                </div>
+                                                <div className="content">
+                                                    <h4 className="title">{item.product.name}</h4>
+                                                    <span className="info">
+                                                        {formatUsdPrice(item.unitPrice)} ×{' '}
+                                                        {item.quantity}
+                                                    </span>
+                                                    <span className="price">
+                                                        {formatVndAmount(lineVnd)}
+                                                    </span>
+                                                </div>
                                             </div>
-                                            <div className="content">
-                                                <h4 className="title">{item.product.name}</h4>
-                                                <span className="info">
-                                                    {formatUsdPrice(item.unitPrice)}
-                                                </span>
-                                                <span className="price">
-                                                    {formatUsdPrice(item.subtotal)}
-                                                </span>
-                                            </div>
-                                        </div>
-                                    ))}
+                                        );
+                                    })}
 
                                     <div className="shipping-subtotal">
                                         <p>
-                                            <span>Subtotal</span>
                                             <span>
-                                                <strong>{formatUsdPrice(totalAmount)}</strong>
+                                                Tạm tính ({formatUsdPrice(pricing.subtotalUsd)})
+                                            </span>
+                                            <span>
+                                                <strong>
+                                                    {formatVndAmount(pricing.subtotalVnd)}
+                                                </strong>
                                             </span>
                                         </p>
                                         <p>
-                                            <span>Shipping</span>
-                                            <span>Calculated at next step</span>
+                                            <span>Phí giao hàng ({country})</span>
+                                            <span>
+                                                <strong>
+                                                    {pricing.shippingFeeVnd === 0
+                                                        ? 'Miễn phí (0 VND)'
+                                                        : formatVndAmount(pricing.shippingFeeVnd)}
+                                                </strong>
+                                            </span>
+                                        </p>
+                                        <p>
+                                            <span>Tỷ giá thanh toán VNPay</span>
+                                            <span>
+                                                1 USD ={' '}
+                                                {pricing.exchangeRateUsdToVnd.toLocaleString(
+                                                    'vi-VN',
+                                                )}{' '}
+                                                VND
+                                            </span>
                                         </p>
                                     </div>
 
                                     <div className="shipping-total">
-                                        <p className="total">Total</p>
-                                        <p className="price">
-                                            <span className="usd">USD</span>{' '}
-                                            {formatUsdPrice(totalAmount)}
+                                        <div>
+                                            <p className="total mb-0">Tổng thanh toán</p>
+                                            <small className="text-muted">
+                                                Đã gồm phí giao hàng (
+                                                {formatUsdPrice(pricing.totalUsd)} USD)
+                                            </small>
+                                        </div>
+                                        <p className="price mb-0">
+                                            {formatVndAmount(pricing.totalVnd)}
                                         </p>
                                     </div>
                                 </div>

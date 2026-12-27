@@ -4,7 +4,7 @@ import React, { useEffect } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useQuery } from '@tanstack/react-query';
-import { formatUsdPrice } from '@webshop/shared-utils';
+import { formatUsdPrice, formatVndAmount } from '@webshop/shared-utils';
 import { PageHeaderBanner } from '../../../../components/shared/PageHeaderBanner';
 import { QUERY_KEYS, useAuthSession } from '../../../../hooks/use-shop-queries';
 import { shoppingApi } from '../../../../services/shopping.service';
@@ -84,9 +84,13 @@ export default function OrderListPage() {
                                                     const badgeClass =
                                                         order.paymentStatus === 'PAID'
                                                             ? 'badge bg-success'
-                                                            : order.paymentStatus === 'PENDING'
-                                                              ? 'badge bg-warning'
-                                                              : 'badge bg-danger';
+                                                            : order.paymentStatus === 'PENDING' ||
+                                                                order.paymentStatus ===
+                                                                    'REFUND_PENDING'
+                                                              ? 'badge bg-warning text-dark'
+                                                              : order.paymentStatus === 'REFUNDED'
+                                                                ? 'badge bg-secondary'
+                                                                : 'badge bg-danger';
                                                     return (
                                                         <tr key={order.id}>
                                                             <td className="align-middle">
@@ -104,7 +108,13 @@ export default function OrderListPage() {
                                                                 </span>
                                                             </td>
                                                             <td className="align-middle">
-                                                                {formatUsdPrice(order.totalAmount)}
+                                                                {order.totalAmountVnd
+                                                                    ? formatVndAmount(
+                                                                          order.totalAmountVnd,
+                                                                      )
+                                                                    : formatUsdPrice(
+                                                                          order.totalAmount,
+                                                                      )}
                                                             </td>
                                                             <td className="align-middle text-start">
                                                                 {order.address}
@@ -117,6 +127,11 @@ export default function OrderListPage() {
                                                                     aria-label={`View Order #${order.id}`}
                                                                 >
                                                                     <i className="fa fa-eye"></i>
+                                                                    {order.canContinuePayment ? (
+                                                                        <span className="ms-1 badge bg-dark">
+                                                                            Pay
+                                                                        </span>
+                                                                    ) : null}
                                                                 </Link>
                                                             </td>
                                                         </tr>

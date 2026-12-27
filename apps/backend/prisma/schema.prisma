@@ -46,11 +46,22 @@ enum OrderStatusEnum {
 enum PaymentStatusEnum {
   PENDING
   PAID
+  REFUND_PENDING
   FAILED
   CANCELLED
   REFUNDED
 
   @@map("payment_status_enum")
+}
+
+enum OrderCancelReasonEnum {
+  RESERVATION_EXPIRED
+  STAFF_CANCELLED
+  CUSTOMER_CANCELLED
+  PAYMENT_FAILED
+  PAYMENT_AMOUNT_MISMATCH
+
+  @@map("order_cancel_reason_enum")
 }
 
 enum PaymentProviderEnum {
@@ -298,23 +309,28 @@ model WishlistItem {
 }
 
 model Order {
-  id                    Int               @id @default(autoincrement())
-  legacyId              BigInt?           @unique @map("legacy_id")
-  orderCode             String            @unique @map("order_code") @db.VarChar(40)
-  idempotencyKey        String?           @map("idempotency_key") @db.VarChar(100)
-  userId                Int               @map("user_id")
-  address               String            @db.VarChar(255)
-  country               String?           @default("Vietnam") @db.VarChar(80)
-  postalCode            String?           @map("postal_code") @db.VarChar(30)
-  orderStatus           OrderStatusEnum   @default(PENDING) @map("order_status")
-  paymentStatus         PaymentStatusEnum @default(PENDING) @map("payment_status")
-  currency              String            @default("USD") @db.VarChar(3)
-  totalAmount           Decimal           @map("total_amount") @db.Decimal(12, 2)
-  vnpayTransactionId    String?           @map("vnpay_transaction_id") @db.VarChar(100)
-  reservationExpiresAt  DateTime?         @map("reservation_expires_at")
-  inventoryReleasedAt   DateTime?         @map("inventory_released_at")
-  createdAt             DateTime          @default(now()) @map("created_at")
-  updatedAt             DateTime          @updatedAt @map("updated_at")
+  id                    Int                    @id @default(autoincrement())
+  legacyId              BigInt?                @unique @map("legacy_id")
+  orderCode             String                 @unique @map("order_code") @db.VarChar(40)
+  idempotencyKey        String?                @map("idempotency_key") @db.VarChar(100)
+  userId                Int                    @map("user_id")
+  address               String                 @db.VarChar(255)
+  country               String?                @default("Vietnam") @db.VarChar(80)
+  postalCode            String?                @map("postal_code") @db.VarChar(30)
+  orderStatus           OrderStatusEnum        @default(PENDING) @map("order_status")
+  paymentStatus         PaymentStatusEnum      @default(PENDING) @map("payment_status")
+  currency              String                 @default("USD") @db.VarChar(3)
+  subtotalAmount        Decimal?               @map("subtotal_amount") @db.Decimal(12, 2)
+  shippingFeeUsd        Decimal                @default(0) @map("shipping_fee_usd") @db.Decimal(12, 2)
+  totalAmount           Decimal                @map("total_amount") @db.Decimal(12, 2)
+  vnpayTransactionId    String?                @map("vnpay_transaction_id") @db.VarChar(100)
+  reservationExpiresAt  DateTime?              @map("reservation_expires_at")
+  inventoryReleasedAt   DateTime?              @map("inventory_released_at")
+  cancelReason          OrderCancelReasonEnum? @map("cancel_reason")
+  cancelledByUserId     Int?                   @map("cancelled_by_user_id")
+  cancelledAt           DateTime?              @map("cancelled_at")
+  createdAt             DateTime               @default(now()) @map("created_at")
+  updatedAt             DateTime               @updatedAt @map("updated_at")
 
   user                  User                   @relation(fields: [userId], references: [id], onDelete: Restrict)
   items                 OrderItem[]
@@ -355,6 +371,11 @@ model Payment {
   status                PaymentStatusEnum   @default(PENDING)
   transactionRef        String              @unique @map("transaction_ref") @db.VarChar(80)
   externalTransactionId String?             @map("external_transaction_id") @db.VarChar(100)
+  refundRequestId       String?             @unique @map("refund_request_id") @db.VarChar(80)
+  refundTransactionId   String?             @map("refund_transaction_id") @db.VarChar(100)
+  refundReason          String?             @map("refund_reason") @db.VarChar(255)
+  refundRequestedAt     DateTime?           @map("refund_requested_at")
+  refundedAt            DateTime?           @map("refunded_at")
   amountUsd             Decimal             @map("amount_usd") @db.Decimal(12, 2)
   exchangeRateUsdToVnd  Decimal?            @map("exchange_rate_usd_to_vnd") @db.Decimal(12, 2)
   amountVnd             Decimal?            @map("amount_vnd") @db.Decimal(15, 0)
@@ -368,6 +389,7 @@ model Payment {
 
   @@index([orderId, status])
   @@index([externalTransactionId])
+  @@index([refundTransactionId])
   @@map("payments")
 }
 

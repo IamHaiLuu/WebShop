@@ -39,9 +39,18 @@ export enum OrderStatus {
 export enum PaymentStatus {
     PENDING = 'PENDING',
     PAID = 'PAID',
+    REFUND_PENDING = 'REFUND_PENDING',
     FAILED = 'FAILED',
     CANCELLED = 'CANCELLED',
     REFUNDED = 'REFUNDED',
+}
+
+export enum OrderCancelReason {
+    RESERVATION_EXPIRED = 'RESERVATION_EXPIRED',
+    STAFF_CANCELLED = 'STAFF_CANCELLED',
+    CUSTOMER_CANCELLED = 'CUSTOMER_CANCELLED',
+    PAYMENT_FAILED = 'PAYMENT_FAILED',
+    PAYMENT_AMOUNT_MISMATCH = 'PAYMENT_AMOUNT_MISMATCH',
 }
 
 export enum PaymentProviderCode {
@@ -134,6 +143,11 @@ export interface AuthSessionDto {
         defaultProvider: PaymentProviderCode;
         vnpayEnabled: boolean;
         mockEnabled: boolean;
+    };
+    checkoutConfig?: {
+        exchangeRateUsdToVnd: number;
+        domesticShippingFeeUsd: string;
+        internationalShippingFeeUsd: string;
     };
 }
 
@@ -267,6 +281,11 @@ export interface PaymentDto {
     status: PaymentStatus;
     transactionRef: string;
     externalTransactionId: string | null;
+    refundRequestId?: string | null;
+    refundTransactionId?: string | null;
+    refundReason?: string | null;
+    refundRequestedAt?: string | null;
+    refundedAt?: string | null;
     amountUsd: string;
     exchangeRateUsdToVnd: number | null;
     amountVnd: string | null;
@@ -288,9 +307,16 @@ export interface OrderDto {
     orderStatus: OrderStatus;
     paymentStatus: PaymentStatus;
     currency: string;
+    subtotalAmount?: string;
+    shippingFeeUsd?: string;
     totalAmount: string;
     totalAmountNumber: number;
+    exchangeRateUsdToVnd?: number;
+    totalAmountVnd?: string | null;
     vnpayTransactionId: string | null;
+    reservationExpiresAt?: string | null;
+    cancelReason?: OrderCancelReason | null;
+    canContinuePayment?: boolean;
     createDate: string;
     createdAt: string;
     items: OrderItemDto[];
@@ -301,6 +327,17 @@ export interface CheckoutResultDto {
     order: OrderDto;
     paymentId: string;
     provider: PaymentProviderCode;
+    paymentUrl: string;
+}
+
+export interface ContinuePaymentResultDto {
+    orderId: number;
+    orderCode: string;
+    paymentId: string;
+    provider: PaymentProviderCode;
+    amountUsd: string;
+    amountVnd: string;
+    reservationExpiresAt: string;
     paymentUrl: string;
 }
 
