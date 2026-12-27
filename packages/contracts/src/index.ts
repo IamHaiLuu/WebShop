@@ -50,6 +50,27 @@ export enum PaymentProviderCode {
     COD = 'COD',
 }
 
+export const ALLOWED_ORDER_STATUS_TRANSITIONS: Record<OrderStatus, OrderStatus[]> = {
+    [OrderStatus.PENDING]: [OrderStatus.CONFIRMED, OrderStatus.CANCELLED],
+    [OrderStatus.CONFIRMED]: [OrderStatus.PROCESSING, OrderStatus.COMPLETED, OrderStatus.CANCELLED],
+    [OrderStatus.PROCESSING]: [OrderStatus.COMPLETED, OrderStatus.CANCELLED],
+    [OrderStatus.COMPLETED]: [],
+    [OrderStatus.CANCELLED]: [],
+};
+
+export function getAllowedNextOrderStatuses(
+    orderStatus: OrderStatus,
+    paymentStatus: PaymentStatus,
+): OrderStatus[] {
+    if (orderStatus === OrderStatus.COMPLETED || orderStatus === OrderStatus.CANCELLED) {
+        return [];
+    }
+    if (paymentStatus !== PaymentStatus.PAID) {
+        return [OrderStatus.CANCELLED];
+    }
+    return ALLOWED_ORDER_STATUS_TRANSITIONS[orderStatus] ?? [];
+}
+
 // ============================================================================
 // Standard API Wrappers
 // ============================================================================
@@ -359,6 +380,17 @@ export const checkoutSchema = z.object({
     country: z.string().trim().max(80).optional().default('Vietnam'),
     postalCode: z.string().trim().max(30).optional().default(''),
     provider: z.nativeEnum(PaymentProviderCode).optional(),
+    confirmPriceChange: z.boolean().optional().default(false),
+    expectedTotalUsd: z
+        .string()
+        .trim()
+        .regex(/^\d+(\.\d{1,2})?$/, 'Tổng tiền dự kiến không hợp lệ')
+        .optional(),
+    idempotencyKey: z.string().trim().min(8).max(100).optional(),
+});
+
+export const newsletterSubscribeSchema = z.object({
+    email: z.string().trim().email('Vui lòng nhập địa chỉ email hợp lệ').max(150),
 });
 
 export const categoryFormSchema = z.object({
@@ -383,5 +415,5 @@ export const contactFormSchema = z.object({
     name: z.string().trim().min(1, 'Vui lòng nhập tên của bạn').max(100),
     email: z.string().trim().email('Email không đúng định dạng').max(150),
     phone: z.string().trim().max(30),
-    message: z.string().trim().min(3, 'Vui lòng nhập nội dung tin nhắn').max(2000),
+    message: z.string().trim().min(3, 'Vui lòng nhập nội dung tin nhắn').max(5000),
 });

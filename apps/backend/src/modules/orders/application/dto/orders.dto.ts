@@ -1,4 +1,12 @@
-import { IsBoolean, IsEnum, IsOptional, IsString, MaxLength, MinLength } from 'class-validator';
+import {
+    IsBoolean,
+    IsEnum,
+    IsOptional,
+    IsString,
+    Matches,
+    MaxLength,
+    MinLength,
+} from 'class-validator';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { OrderStatus, PaymentProviderCode } from '@webshop/contracts';
 
@@ -30,6 +38,19 @@ export class CreateCheckoutDto {
     @IsOptional()
     @IsBoolean()
     confirmPriceChange?: boolean;
+
+    @ApiPropertyOptional({ example: '190.00' })
+    @IsOptional()
+    @IsString()
+    @Matches(/^\d+(\.\d{1,2})?$/)
+    expectedTotalUsd?: string;
+
+    @ApiPropertyOptional({ example: 'chk-1735289000-a1b2c3d4' })
+    @IsOptional()
+    @IsString()
+    @MinLength(8)
+    @MaxLength(100)
+    idempotencyKey?: string;
 }
 
 export class UpdateOrderStatusDto {

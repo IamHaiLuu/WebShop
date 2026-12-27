@@ -10,6 +10,7 @@ import {
 } from '@webshop/contracts';
 import { loadAppEnv } from '../../../../config/env.config';
 import type { AuthenticatedSessionUser } from '../../../../common/decorators/auth.decorators';
+import { RedisService } from '../../../../infrastructure/redis/redis.service';
 import { AuditLogsService } from '../../../audit-logs/audit-logs.module';
 import { PaymentsService } from '../../../payments/payments.module';
 import { ProductsService } from '../../../products/products.module';
@@ -25,6 +26,7 @@ export class OrdersService {
         @Inject(ORDERS_REPOSITORY) private readonly ordersRepo: OrdersRepository,
         private readonly paymentsService: PaymentsService,
         private readonly productsService: ProductsService,
+        private readonly redis: RedisService,
         private readonly auditLogs: AuditLogsService,
     ) {}
 
@@ -39,12 +41,12 @@ export class OrdersService {
         user: AuthenticatedSessionUser,
         dto: CreateCheckoutDto,
         clientIp: string,
+        idempotencyKey?: string,
     ): Promise<CheckoutResultDto> {
         const env = loadAppEnv();
         const resolvedProvider = this.paymentsService.resolveProvider(dto.provider);
         const orderCode = this.generateOrderCode();
 
-        // 1. Atomic DB Transaction: validate cart, check & reserve stock, snapshot prices, create PENDING Order + Payment
         const created = await this.ordersRepo.createCheckoutOrderAtomically({
             userId: user.userId,
             orderCode,
@@ -55,9 +57,10 @@ export class OrdersService {
             exchangeRateUsdToVnd: env.VNPAY_EXCHANGE_RATE_USD_TO_VND,
             reservationTtlMinutes: env.ORDER_RESERVATION_TTL_MINUTES,
             allowPriceSync: Boolean(dto.confirmPriceChange),
+            expectedTotalUsd: dto.expectedTotalUsd?.trim() || undefined,
+            idempotencyKey,
         });
 
-        // 2. Outside DB Transaction: build signed payment URL & invalidate product stock caches
         const paymentUrl = this.paymentsService.buildPaymentUrlForOrder({
             providerCode: created.provider,
             orderId: created.order.id,
@@ -68,19 +71,24 @@ export class OrdersService {
             clientIp,
         });
 
-        await this.productsService.invalidateProductCaches();
-        await this.auditLogs.record({
-            actorUserId: user.userId,
-            action: 'ORDER_CHECKOUT_CREATED',
-            entityType: 'Order',
-            entityId: created.order.id,
-            metadata: {
-                orderCode: created.order.orderCode,
-                totalAmountUsd: created.order.totalAmount,
-                provider: created.provider,
-            },
-            ipAddress: clientIp,
-        });
+        if (!created.reusedIdempotentOrder) {
+            await Promise.all([
+                this.productsService.invalidateProductCaches(),
+                this.redis.invalidateByPrefix('cache:dashboard:'),
+            ]);
+            await this.auditLogs.record({
+                actorUserId: user.userId,
+                action: 'ORDER_CHECKOUT_CREATED',
+                entityType: 'Order',
+                entityId: created.order.id,
+                metadata: {
+                    orderCode: created.order.orderCode,
+                    totalAmountUsd: created.order.totalAmount,
+                    provider: created.provider,
+                },
+                ipAddress: clientIp,
+            });
+        }
 
         return {
             order: created.order,
@@ -142,13 +150,19 @@ export class OrdersService {
         ipAddress?: string,
     ): Promise<OrderDto> {
         const updated = await this.ordersRepo.updateOrderStatus(orderId, orderStatus, actor.userId);
-        await this.productsService.invalidateProductCaches();
+        await Promise.all([
+            this.productsService.invalidateProductCaches(),
+            this.redis.invalidateByPrefix('cache:dashboard:'),
+        ]);
         await this.auditLogs.record({
             actorUserId: actor.userId,
             action: 'ORDER_STATUS_UPDATED',
             entityType: 'Order',
             entityId: orderId,
-            metadata: { orderStatus },
+            metadata: {
+                orderStatus: updated.orderStatus,
+                paymentStatus: updated.paymentStatus,
+            },
             ipAddress,
         });
         return updated;

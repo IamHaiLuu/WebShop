@@ -21,10 +21,13 @@ WebShop/
 │   └── cloudflare/       # Mẫu cấu hình Cloudflare Tunnel tùy chọn
 ├── scripts/
 │   ├── backup/           # Sao lưu PostgreSQL (pg_dump) + Garage (S3 API)
-│   └── restore/          # Kiểm thử & phục hồi dữ liệu an toàn
+│   ├── restore/          # Diễn tập & phục hồi nguyên tử cả PostgreSQL + Garage
+│   └── test-frontend-404.mjs
+├── .github/workflows/    # GitHub Actions CI (format, typecheck, test, build, 404 check)
 ├── backups/              # Thư mục lưu các bản snapshot backup cục bộ (gitignored)
 ├── docker-compose.yml    # File triển khai duy nhất toàn bộ 6 container
-├── .env.example          # Mẫu biến môi trường (copy thành .env khi cài mới)
+├── .env.example          # Mẫu biến môi trường phát triển nội bộ (localhost)
+├── .env.production.example # Mẫu cấu hình siết bảo mật khi mở Cloudflare Tunnel / HTTPS
 └── README.md
 ```
 
@@ -84,11 +87,12 @@ _(Trên Linux/macOS sử dụng `./scripts/backup/backup.sh`)._
     docker compose up -d --build
     ```
     _(Backend sẽ tự động khởi tạo layout/buckets trên Garage và áp dụng Prisma Migration)._
-4. **Kiểm thử bản sao lưu (không ghi đè)**:
+4. **Diễn tập phục hồi toàn diện cả PostgreSQL + Garage + đối chiếu ảnh sản phẩm (không ghi đè dữ liệu đang chạy)**:
     ```powershell
     .\scripts\restore\restore.ps1 -BackupDir ".\backups\webshop-backup-<TIMESTAMP>"
     ```
-5. **Phục hồi chính thức toàn bộ Database & 77+ bộ ảnh WebP**:
+    _(Trên Linux/macOS: `./scripts/restore/restore.sh ./backups/webshop-backup-<TIMESTAMP> --test-mode`)._
+5. **Phục hồi chính thức (nạp & xác minh ảnh lên Garage trước, sau đó `pg_restore --single-transaction` nguyên tử và kiểm tra lại toàn bộ ảnh sản phẩm)**:
     ```powershell
     .\scripts\restore\restore.ps1 -BackupDir ".\backups\webshop-backup-<TIMESTAMP>" -LiveRestore -ConfirmToken "RESTORE-LIVE"
     docker compose restart webshop-backend
@@ -112,4 +116,15 @@ docker exec webshop-backend node /app/dist/seed.js
 - **Gmail SMTP**: Đặt `SMTP_ENABLED=true`, cấu hình `SMTP_USER` và `SMTP_PASSWORD` (App Password 16 ký tự của Gmail).
 - **Google OAuth2**: Đặt `GOOGLE_OAUTH_ENABLED=true`, điền `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` và thêm `http://localhost:8080/api/v1/auth/google/callback` vào _Authorized redirect URIs_ trên Google Cloud Console.
 - **VNPay Sandbox**: Mặc định dùng cổng giả lập nội bộ (`PAYMENT_DEFAULT_PROVIDER=MOCK`). Khi có khóa VNPay Sandbox, đặt `VNPAY_ENABLED=true`, `PAYMENT_DEFAULT_PROVIDER=VNPAY`, `PAYMENT_MOCK_ENABLED=false`.
-- **Cloudflare Tunnel (Tùy chọn mở Internet)**: Điền `CLOUDFLARE_TUNNEL_TOKEN` trong `.env` (chỉ trỏ Public Hostname vào `http://webshop-nginx:80`) và chạy `docker compose --profile tunnel up -d`. Tắt bằng `docker compose --profile tunnel stop webshop-cloudflared`.
+- **Kiểm thử hồi quy & định dạng mã nguồn**:
+    ```powershell
+    pnpm format:check
+    pnpm typecheck
+    pnpm test
+    pnpm build
+    pnpm test:404
+    ```
+- **Cloudflare Tunnel (Tùy chọn mở Internet — Bắt buộc siết cấu hình trước khi mở)**:
+    1. Sử dụng mẫu `.env.production.example` (đặt `NODE_ENV=production`, `APP_PUBLIC_URL=https://<ten-mien-cua-ban>`, `COOKIE_SECURE=true`, `PAYMENT_MOCK_ENABLED=false`, `PAYMENT_DEFAULT_PROVIDER=VNPAY`, `ALLOW_DEMO_SEED=false` và đặt các secret ngẫu nhiên `>= 32` ký tự).
+    2. Khi cần khởi tạo tài khoản quản trị mới trong môi trường production, khai báo `SEED_ADMIN_USERNAME`, `SEED_ADMIN_EMAIL`, `SEED_ADMIN_PASSWORD` (`>= 12` ký tự, không dùng mật khẩu demo cố định).
+    3. Điền `CLOUDFLARE_TUNNEL_TOKEN` (chỉ trỏ Public Hostname vào `http://webshop-nginx:80`) và chạy `docker compose --profile tunnel up -d`. Tắt bằng `docker compose --profile tunnel stop webshop-cloudflared`.

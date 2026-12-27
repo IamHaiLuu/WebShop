@@ -1,29 +1,57 @@
 /**
- * Garage S3 Consistent Object & Metadata Export / Import Helper
+ * Garage S3 Consistent Object & Metadata Export / Import / Rehearsal Helper
  * Runs either inside `webshop-backend` container (over isolated `data-network`)
  * or on host during local development.
  *
  * Usage:
- *   node s3-archive-helper.mjs export /tmp/garage-export
- *   node s3-archive-helper.mjs import /tmp/garage-export
+ *   node s3-archive-helper.mjs export <directory>
+ *   node s3-archive-helper.mjs import <directory>
+ *   node s3-archive-helper.mjs verify-keys <expectedKeysFile>
+ *   node s3-archive-helper.mjs rehearse <directory> <tempPrefix> [expectedKeysFile]
  */
 
+import { existsSync } from 'node:fs';
 import fs from 'node:fs/promises';
+import { createRequire } from 'node:module';
 import path from 'node:path';
 import { createHash } from 'node:crypto';
-import {
+
+const hostBackendPkg = new URL('../../apps/backend/package.json', import.meta.url);
+const localRequire = existsSync(hostBackendPkg)
+    ? createRequire(hostBackendPkg)
+    : createRequire(import.meta.url);
+const {
     S3Client,
     ListObjectsV2Command,
     GetObjectCommand,
     PutObjectCommand,
     HeadBucketCommand,
-} from '@aws-sdk/client-s3';
+    HeadObjectCommand,
+    DeleteObjectCommand,
+} = localRequire('@aws-sdk/client-s3');
 
 const mode = process.argv[2];
-const targetDir = process.argv[3];
+const arg1 = process.argv[3];
+const arg2 = process.argv[4];
+const arg3 = process.argv[5];
 
-if (!mode || !['export', 'import'].includes(mode) || !targetDir) {
-    console.error('Usage: node s3-archive-helper.mjs <export|import> <directory>');
+const VALID_MODES = ['export', 'import', 'verify-keys', 'rehearse'];
+
+if (!mode || !VALID_MODES.includes(mode) || !arg1) {
+    console.error(
+        'Usage:\n' +
+            '  node s3-archive-helper.mjs export <directory>\n' +
+            '  node s3-archive-helper.mjs import <directory>\n' +
+            '  node s3-archive-helper.mjs verify-keys <expectedKeysFile>\n' +
+            '  node s3-archive-helper.mjs rehearse <directory> <tempPrefix> [expectedKeysFile]',
+    );
+    process.exit(1);
+}
+
+if (mode === 'rehearse' && !arg2) {
+    console.error(
+        'Usage: node s3-archive-helper.mjs rehearse <directory> <tempPrefix> [expectedKeysFile]',
+    );
     process.exit(1);
 }
 
@@ -59,6 +87,21 @@ async function streamToBuffer(body) {
     return Buffer.concat(chunks);
 }
 
+async function parseExpectedKeysFile(keysFilePath) {
+    const raw = await fs.readFile(keysFilePath, 'utf8');
+    return raw
+        .split(/\r?\n/)
+        .map((line) => line.trim())
+        .filter((line) => line.length > 0 && line.includes('|'))
+        .map((line) => {
+            const sepIdx = line.indexOf('|');
+            return {
+                bucket: line.slice(0, sepIdx).trim(),
+                key: line.slice(sepIdx + 1).trim(),
+            };
+        });
+}
+
 async function exportBuckets(outDir) {
     await fs.mkdir(path.join(outDir, 'objects'), { recursive: true });
     const manifest = {
@@ -88,7 +131,7 @@ async function exportBuckets(outDir) {
             );
             const contents = listRes.Contents || [];
             for (const item of contents) {
-                if (!item.Key) continue;
+                if (!item.Key || item.Key.startsWith('__restore_rehearsal_')) continue;
                 const getRes = await s3.send(
                     new GetObjectCommand({ Bucket: bucket, Key: item.Key }),
                 );
@@ -134,9 +177,11 @@ async function exportBuckets(outDir) {
 async function importBuckets(inDir) {
     const manifestRaw = await fs.readFile(path.join(inDir, 'garage-manifest.json'), 'utf8');
     const manifest = JSON.parse(manifestRaw);
-    let restoredCount = 0;
+    const entries = manifest.objects || [];
 
-    for (const entry of manifest.objects || []) {
+    // Phase 1: Validate all local object files and SHA-256 digests BEFORE uploading
+    const prepared = [];
+    for (const entry of entries) {
         const filePath = path.join(inDir, ...entry.relativePath.split('/'));
         const buf = await fs.readFile(filePath);
         const sha256 = createHash('sha256').update(buf).digest('hex');
@@ -145,6 +190,12 @@ async function importBuckets(inDir) {
                 `Checksum mismatch for ${entry.bucket}/${entry.key}: expected ${entry.sha256}, got ${sha256}`,
             );
         }
+        prepared.push({ entry, buf });
+    }
+
+    // Phase 2: Upload all objects to Garage and immediately verify via HeadObject
+    let restoredCount = 0;
+    for (const { entry, buf } of prepared) {
         await s3.send(
             new PutObjectCommand({
                 Bucket: entry.bucket,
@@ -153,6 +204,17 @@ async function importBuckets(inDir) {
                 ContentType: entry.contentType || 'application/octet-stream',
             }),
         );
+        const head = await s3.send(
+            new HeadObjectCommand({
+                Bucket: entry.bucket,
+                Key: entry.key,
+            }),
+        );
+        if (Number(head.ContentLength ?? -1) !== entry.size) {
+            throw new Error(
+                `Post-upload size mismatch on Garage for ${entry.bucket}/${entry.key}: expected ${entry.size}, got ${head.ContentLength}`,
+            );
+        }
         restoredCount += 1;
     }
 
@@ -165,14 +227,137 @@ async function importBuckets(inDir) {
     );
 }
 
-if (mode === 'export') {
-    exportBuckets(targetDir).catch((err) => {
-        console.error(err.message || err);
-        process.exit(1);
-    });
-} else {
-    importBuckets(targetDir).catch((err) => {
-        console.error(err.message || err);
-        process.exit(1);
-    });
+async function verifyLiveKeys(keysFilePath, keyPrefix = '') {
+    const pairs = await parseExpectedKeysFile(keysFilePath);
+    const missing = [];
+    let verified = 0;
+
+    for (const { bucket, key } of pairs) {
+        const targetKey = keyPrefix ? `${keyPrefix}/${key}` : key;
+        try {
+            const head = await s3.send(
+                new HeadObjectCommand({
+                    Bucket: bucket,
+                    Key: targetKey,
+                }),
+            );
+            if (!head.ContentLength || head.ContentLength <= 0) {
+                missing.push(`${bucket}/${key} (0 bytes)`);
+            } else {
+                verified += 1;
+            }
+        } catch {
+            missing.push(`${bucket}/${key}`);
+        }
+    }
+
+    if (missing.length > 0) {
+        throw new Error(
+            `Garage missing ${missing.length} product/media object(s): ${missing.slice(0, 10).join(', ')}`,
+        );
+    }
+
+    return verified;
 }
+
+async function rehearseBuckets(inDir, tempPrefix, expectedKeysFilePath) {
+    const cleanPrefix = tempPrefix.replace(/^\/+|\/+$/g, '');
+    if (!cleanPrefix.startsWith('__restore_rehearsal_')) {
+        throw new Error('Rehearsal prefix must start with "__restore_rehearsal_" for safety.');
+    }
+
+    const manifestRaw = await fs.readFile(path.join(inDir, 'garage-manifest.json'), 'utf8');
+    const manifest = JSON.parse(manifestRaw);
+    const entries = manifest.objects || [];
+    const uploadedRehearsalTargets = [];
+
+    try {
+        for (const entry of entries) {
+            const filePath = path.join(inDir, ...entry.relativePath.split('/'));
+            const buf = await fs.readFile(filePath);
+            const sha256 = createHash('sha256').update(buf).digest('hex');
+            if (sha256 !== entry.sha256) {
+                throw new Error(
+                    `Archive checksum mismatch for ${entry.bucket}/${entry.key}: expected ${entry.sha256}, got ${sha256}`,
+                );
+            }
+
+            const rehearsalKey = `${cleanPrefix}/${entry.key}`;
+            await s3.send(
+                new PutObjectCommand({
+                    Bucket: entry.bucket,
+                    Key: rehearsalKey,
+                    Body: buf,
+                    ContentType: entry.contentType || 'application/octet-stream',
+                }),
+            );
+            uploadedRehearsalTargets.push({ bucket: entry.bucket, key: rehearsalKey });
+
+            // Full round-trip readback from Garage to confirm storage engine write + read integrity
+            const getRes = await s3.send(
+                new GetObjectCommand({
+                    Bucket: entry.bucket,
+                    Key: rehearsalKey,
+                }),
+            );
+            const roundTripBuf = await streamToBuffer(getRes.Body);
+            const roundTripHash = createHash('sha256').update(roundTripBuf).digest('hex');
+            if (roundTripBuf.length !== entry.size || roundTripHash !== entry.sha256) {
+                throw new Error(
+                    `Garage round-trip verification failed for ${entry.bucket}/${rehearsalKey}`,
+                );
+            }
+        }
+
+        let verifiedProductMediaCount = 0;
+        if (expectedKeysFilePath) {
+            verifiedProductMediaCount = await verifyLiveKeys(expectedKeysFilePath, cleanPrefix);
+        }
+
+        console.log(
+            JSON.stringify({
+                status: 'ok',
+                mode: 'rehearse',
+                rehearsedObjects: uploadedRehearsalTargets.length,
+                verifiedProductMediaCount,
+            }),
+        );
+    } finally {
+        for (const target of uploadedRehearsalTargets) {
+            try {
+                await s3.send(
+                    new DeleteObjectCommand({
+                        Bucket: target.bucket,
+                        Key: target.key,
+                    }),
+                );
+            } catch {
+                // Best-effort cleanup of isolated rehearsal prefix
+            }
+        }
+    }
+}
+
+async function run() {
+    if (mode === 'export') {
+        await exportBuckets(arg1);
+    } else if (mode === 'import') {
+        await importBuckets(arg1);
+    } else if (mode === 'verify-keys') {
+        const verifiedCount = await verifyLiveKeys(arg1);
+        console.log(
+            JSON.stringify({
+                status: 'ok',
+                mode: 'verify-keys',
+                verifiedProductMediaCount: verifiedCount,
+            }),
+        );
+    } else if (mode === 'rehearse') {
+        await rehearseBuckets(arg1, arg2, arg3);
+    }
+}
+
+run().catch((err) => {
+    console.error(err.message || err);
+    process.exit(1);
+});

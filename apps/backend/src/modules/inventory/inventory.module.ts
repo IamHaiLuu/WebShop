@@ -65,7 +65,7 @@ export class InventoryService {
     }
 
     /**
-     * Restores reserved stock exactly once if an order fails payment, expires, or is cancelled while unpaid.
+     * Restores reserved/committed stock at most once when an order fails payment, expires, or is cancelled.
      */
     async releaseOrderReservationInTx(
         tx: Prisma.TransactionClient,
@@ -73,7 +73,6 @@ export class InventoryService {
         reason: string,
         actorUserId?: number | null,
     ): Promise<boolean> {
-        // Atomic guard ensuring stock is NEVER released more than once for the same order
         const claimed = await tx.$queryRaw<Array<{ id: number }>>`
       UPDATE "orders"
       SET "inventory_released_at" = NOW(),
@@ -120,6 +119,8 @@ export class InventoryService {
 
     /**
      * Scheduled cleanup every minute for expired unpaid reservations.
+     * Acquires canonical row locks (orders FOR UPDATE -> payments FOR UPDATE)
+     * so concurrent payment callbacks and expiry tasks strictly serialize.
      */
     @Cron('0 * * * * *')
     async releaseExpiredReservations(): Promise<number> {
@@ -142,12 +143,49 @@ export class InventoryService {
         for (const ord of expiredOrders) {
             try {
                 const didRelease = await this.prisma.$transaction(async (tx) => {
-                    // Re-check status inside transaction
-                    const fresh = await tx.order.findUnique({ where: { id: ord.id } });
+                    const lockedOrders = await tx.$queryRaw<
+                        Array<{
+                            id: number;
+                            order_code: string;
+                            order_status: string;
+                            payment_status: string;
+                            inventory_released_at: Date | null;
+                            reservation_expires_at: Date | null;
+                        }>
+                    >`
+            SELECT "id", "order_code", "order_status"::text, "payment_status"::text,
+                   "inventory_released_at", "reservation_expires_at"
+            FROM "orders"
+            WHERE "id" = ${ord.id}
+            FOR UPDATE
+          `;
+
+                    if (!lockedOrders || lockedOrders.length === 0) {
+                        return false;
+                    }
+
+                    const lockedPayments = await tx.$queryRaw<
+                        Array<{ id: string; status: string }>
+                    >`
+            SELECT "id", "status"::text
+            FROM "payments"
+            WHERE "order_id" = ${ord.id}
+            ORDER BY "created_at" ASC
+            FOR UPDATE
+          `;
+
+                    const fresh = lockedOrders[0];
+                    const hasPaidPayment = lockedPayments.some(
+                        (p) => p.status === PaymentStatusEnum.PAID,
+                    );
+
                     if (
-                        !fresh ||
-                        fresh.paymentStatus !== PaymentStatusEnum.PENDING ||
-                        fresh.inventoryReleasedAt !== null
+                        fresh.order_status !== OrderStatusEnum.PENDING ||
+                        fresh.payment_status !== PaymentStatusEnum.PENDING ||
+                        fresh.inventory_released_at !== null ||
+                        hasPaidPayment ||
+                        !fresh.reservation_expires_at ||
+                        fresh.reservation_expires_at >= new Date()
                     ) {
                         return false;
                     }
@@ -157,6 +195,7 @@ export class InventoryService {
                         data: {
                             orderStatus: OrderStatusEnum.CANCELLED,
                             paymentStatus: PaymentStatusEnum.CANCELLED,
+                            reservationExpiresAt: null,
                         },
                     });
 

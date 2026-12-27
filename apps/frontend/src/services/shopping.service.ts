@@ -55,17 +55,25 @@ export const shoppingApi = {
             method: 'DELETE',
         }),
 
-    checkout: (payload: {
-        address: string;
-        country?: string;
-        postalCode?: string;
-        provider?: PaymentProviderCode;
-        confirmPriceChange?: boolean;
-    }) =>
-        apiFetch<CheckoutResultDto>('/orders/checkout', {
+    checkout: (
+        payload: {
+            address: string;
+            country?: string;
+            postalCode?: string;
+            provider?: PaymentProviderCode;
+            confirmPriceChange?: boolean;
+            expectedTotalUsd?: string;
+            idempotencyKey?: string;
+        },
+        idempotencyKey?: string,
+    ) => {
+        const effectiveKey = idempotencyKey ?? payload.idempotencyKey;
+        return apiFetch<CheckoutResultDto>('/orders/checkout', {
             method: 'POST',
+            headers: effectiveKey ? { 'Idempotency-Key': effectiveKey } : undefined,
             body: payload,
-        }),
+        });
+    },
 
     getMyOrders: (cookieHeader?: string) =>
         apiFetch<OrderDto[]>('/orders/my', { cache: 'no-store', cookieHeader }),

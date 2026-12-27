@@ -95,8 +95,17 @@ export const catalogApi = {
     },
 
     submitContact: (payload: { name: string; email: string; phone?: string; message: string }) =>
-        apiFetch<{ message: string }>('/notifications/contact', {
+        apiFetch<{ id: string; message: string }>('/notifications/contact', {
             method: 'POST',
             body: payload,
         }),
+
+    subscribeNewsletter: (email: string) =>
+        apiFetch<{ id: string; email: string; alreadySubscribed: boolean; message: string }>(
+            '/notifications/newsletter',
+            {
+                method: 'POST',
+                body: { email },
+            },
+        ),
 };

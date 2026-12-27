@@ -198,7 +198,36 @@ export class PaymentsService {
         }
 
         const txOutcome = await this.prisma.$transaction(async (tx) => {
-            // Row-level lock on Payment to guarantee strict idempotency under simultaneous Return + IPN callbacks
+            const paymentRef = await tx.payment.findUnique({
+                where: { transactionRef: verified.transactionRef },
+                select: { id: true, orderId: true },
+            });
+
+            if (!paymentRef) {
+                return { kind: 'NOT_FOUND' as const };
+            }
+
+            // Canonical lock order: 1. orders FOR UPDATE -> 2. payments FOR UPDATE -> 3. products FOR UPDATE (id ASC)
+            // Guarantees deadlock freedom against updateOrderStatus() and releaseExpiredReservations().
+            const lockedOrders = await tx.$queryRaw<
+                Array<{
+                    id: number;
+                    order_code: string;
+                    order_status: string;
+                    payment_status: string;
+                    inventory_released_at: Date | null;
+                }>
+            >`
+                SELECT "id", "order_code", "order_status"::text, "payment_status"::text, "inventory_released_at"
+                FROM "orders"
+                WHERE "id" = ${paymentRef.orderId}
+                FOR UPDATE
+            `;
+
+            if (!lockedOrders || lockedOrders.length === 0) {
+                return { kind: 'NOT_FOUND' as const };
+            }
+
             const lockedRows = await tx.$queryRaw<
                 Array<{
                     id: string;
@@ -209,20 +238,21 @@ export class PaymentsService {
                     external_transaction_id: string | null;
                 }>
             >`
-        SELECT "id", "order_id", "status"::text, "amount_vnd"::text, "amount_usd"::text, "external_transaction_id"
-        FROM "payments"
-        WHERE "transaction_ref" = ${verified.transactionRef}
-        FOR UPDATE
-      `;
+                SELECT "id", "order_id", "status"::text, "amount_vnd"::text, "amount_usd"::text, "external_transaction_id"
+                FROM "payments"
+                WHERE "id" = ${paymentRef.id}
+                FOR UPDATE
+            `;
 
             if (!lockedRows || lockedRows.length === 0) {
                 return { kind: 'NOT_FOUND' as const };
             }
 
+            const lockedOrder = lockedOrders[0];
             const payRow = lockedRows[0];
             const order = await tx.order.findUniqueOrThrow({
                 where: { id: payRow.order_id },
-                include: { items: true },
+                include: { items: { orderBy: { productId: 'asc' } } },
             });
 
             // Idempotent short-circuit if already finalized
@@ -234,9 +264,17 @@ export class PaymentsService {
                     transactionId: payRow.external_transaction_id,
                 };
             }
+            if (payRow.status === PaymentStatusEnum.REFUNDED) {
+                return {
+                    kind: 'ALREADY_REFUNDED' as const,
+                    order,
+                    amountVnd: payRow.amount_vnd,
+                    transactionId: payRow.external_transaction_id,
+                };
+            }
             if (
                 payRow.status === PaymentStatusEnum.FAILED ||
-                payRow.status === PaymentStatusEnum.CANCELLED
+                (payRow.status === PaymentStatusEnum.CANCELLED && !verified.isSuccess)
             ) {
                 return {
                     kind: 'ALREADY_FAILED' as const,
@@ -272,6 +310,7 @@ export class PaymentsService {
                     data: {
                         paymentStatus: PaymentStatusEnum.FAILED,
                         orderStatus: OrderStatusEnum.CANCELLED,
+                        reservationExpiresAt: null,
                     },
                 });
                 await this.inventoryService.releaseOrderReservationInTx(
@@ -288,6 +327,116 @@ export class PaymentsService {
 
             if (verified.isSuccess) {
                 const extTxn = verified.externalTransactionId ?? `TXN-${Date.now()}`;
+                const wasCancelledOrReleased =
+                    lockedOrder.order_status === OrderStatusEnum.CANCELLED ||
+                    lockedOrder.inventory_released_at !== null;
+
+                // Race recovery: if expiry/cancel released stock just before the paid callback arrived,
+                // lock products in ascending ID order and re-reserve if stock is still available;
+                // otherwise mark both order & payment as REFUNDED so stock never goes negative and
+                // cancelled orders never sit in PAID state.
+                if (wasCancelledOrReleased) {
+                    const neededByProduct = new Map<number, number>();
+                    for (const item of order.items) {
+                        if (!item.productId) continue;
+                        neededByProduct.set(
+                            item.productId,
+                            (neededByProduct.get(item.productId) ?? 0) + item.quantity,
+                        );
+                    }
+
+                    const sortedProductIds = [...neededByProduct.keys()].sort((a, b) => a - b);
+                    let canReReserveAll = true;
+
+                    if (lockedOrder.inventory_released_at !== null) {
+                        for (const pid of sortedProductIds) {
+                            const prodRows = await tx.$queryRaw<
+                                Array<{
+                                    id: number;
+                                    quantity: number;
+                                    available: boolean;
+                                    deleted_at: Date | null;
+                                }>
+                            >`
+                                SELECT "id", "quantity", "available", "deleted_at"
+                                FROM "products"
+                                WHERE "id" = ${pid}
+                                FOR UPDATE
+                            `;
+                            const p = prodRows?.[0];
+                            const neededQty = neededByProduct.get(pid) ?? 0;
+                            if (
+                                !p ||
+                                p.deleted_at !== null ||
+                                !p.available ||
+                                p.quantity < neededQty
+                            ) {
+                                canReReserveAll = false;
+                            }
+                        }
+                    }
+
+                    if (!canReReserveAll) {
+                        await this.inventoryService.releaseOrderReservationInTx(
+                            tx,
+                            order.id,
+                            `Late payment arrived after cancellation with insufficient stock (${extTxn})`,
+                        );
+                        await tx.payment.update({
+                            where: { id: payRow.id },
+                            data: {
+                                status: PaymentStatusEnum.REFUNDED,
+                                externalTransactionId: extTxn,
+                                responseCode: verified.responseCode,
+                                paidAt: new Date(),
+                                callbackPayload: {
+                                    provider: providerCode,
+                                    responseCode: verified.responseCode,
+                                    lateCallbackRefundRequired: true,
+                                    verifiedAt: new Date().toISOString(),
+                                } as Prisma.InputJsonValue,
+                            },
+                        });
+                        await tx.order.update({
+                            where: { id: order.id },
+                            data: {
+                                orderStatus: OrderStatusEnum.CANCELLED,
+                                paymentStatus: PaymentStatusEnum.REFUNDED,
+                                reservationExpiresAt: null,
+                                vnpayTransactionId: extTxn,
+                            },
+                        });
+                        return {
+                            kind: 'LATE_PAID_REFUNDED' as const,
+                            order,
+                            amountVnd: payRow.amount_vnd,
+                            transactionId: extTxn,
+                        };
+                    }
+
+                    if (lockedOrder.inventory_released_at !== null) {
+                        for (const pid of sortedProductIds) {
+                            const qty = neededByProduct.get(pid)!;
+                            const reserved = await this.inventoryService.reserveStockInTx(
+                                tx,
+                                pid,
+                                qty,
+                            );
+                            await tx.inventoryTransaction.create({
+                                data: {
+                                    productId: pid,
+                                    orderId: order.id,
+                                    actorUserId: order.userId,
+                                    type: InventoryTxTypeEnum.RESERVE,
+                                    quantityDelta: -qty,
+                                    balanceAfter: reserved.quantity,
+                                    note: `Re-reserved stock on late payment confirmation (${extTxn})`,
+                                },
+                            });
+                        }
+                    }
+                }
+
                 await tx.payment.update({
                     where: { id: payRow.id },
                     data: {
@@ -298,6 +447,7 @@ export class PaymentsService {
                         callbackPayload: {
                             provider: providerCode,
                             responseCode: verified.responseCode,
+                            recoveredFromExpiry: wasCancelledOrReleased,
                             verifiedAt: new Date().toISOString(),
                         } as Prisma.InputJsonValue,
                     },
@@ -308,6 +458,8 @@ export class PaymentsService {
                     data: {
                         paymentStatus: PaymentStatusEnum.PAID,
                         orderStatus: OrderStatusEnum.CONFIRMED,
+                        inventoryReleasedAt: null,
+                        reservationExpiresAt: null,
                         vnpayTransactionId: extTxn,
                     },
                 });
@@ -358,6 +510,7 @@ export class PaymentsService {
                 data: {
                     paymentStatus: PaymentStatusEnum.FAILED,
                     orderStatus: OrderStatusEnum.CANCELLED,
+                    reservationExpiresAt: null,
                 },
             });
 
@@ -426,6 +579,20 @@ export class PaymentsService {
             };
         }
 
+        if (txOutcome.kind === 'ALREADY_REFUNDED') {
+            return {
+                rspCode: '02',
+                message: 'Order already cancelled and refunded',
+                orderId: txOutcome.order.id,
+                orderCode: txOutcome.order.orderCode,
+                status: 'FAILED',
+                amountVnd: txOutcome.amountVnd,
+                transactionId: txOutcome.transactionId,
+                responseCode: verified.responseCode,
+                alreadyProcessed: true,
+            };
+        }
+
         if (txOutcome.kind === 'ALREADY_FAILED') {
             return {
                 rspCode: '02',
@@ -437,6 +604,36 @@ export class PaymentsService {
                 transactionId: txOutcome.transactionId,
                 responseCode: verified.responseCode,
                 alreadyProcessed: true,
+            };
+        }
+
+        if (txOutcome.kind === 'LATE_PAID_REFUNDED') {
+            await Promise.all([
+                this.redis.invalidateByPrefix('cache:dashboard:'),
+                this.productsService.invalidateProductCaches(),
+            ]);
+            await this.auditLogs.record({
+                actorUserId: txOutcome.order.userId,
+                action: 'PAYMENT_LATE_REFUNDED_OUT_OF_STOCK',
+                entityType: 'Order',
+                entityId: txOutcome.order.id,
+                metadata: {
+                    orderCode: txOutcome.order.orderCode,
+                    provider: providerCode,
+                    transactionRef: verified.transactionRef,
+                },
+                ipAddress,
+            });
+            return {
+                rspCode: '00',
+                message: 'Order expired and out of stock; payment marked as REFUNDED',
+                orderId: txOutcome.order.id,
+                orderCode: txOutcome.order.orderCode,
+                status: 'FAILED',
+                amountVnd: txOutcome.amountVnd,
+                transactionId: txOutcome.transactionId ?? null,
+                responseCode: verified.responseCode,
+                alreadyProcessed: false,
             };
         }
 

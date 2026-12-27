@@ -493,8 +493,94 @@ async function createGarageClientIfAvailable(): Promise<S3Client | null> {
     }
 }
 
+const FORBIDDEN_DEMO_PASSWORDS = new Set([
+    'Admin@123456',
+    'Staff@123456',
+    'User@123456',
+    'Customer@123456',
+    'admin',
+    'admin123',
+    '123456',
+    '12345678',
+    'password',
+]);
+
+export interface SeedAdminBootstrapConfig {
+    username: string;
+    email: string;
+    password: string;
+    fullname: string;
+}
+
+export interface ResolvedSeedPlan {
+    mode: 'production-safe' | 'demo';
+    seedDemoCatalogAndUsers: boolean;
+    customAdmin: SeedAdminBootstrapConfig | null;
+}
+
+export function resolveSeedPlan(
+    env: Record<string, string | undefined> = process.env,
+    argv: string[] = process.argv,
+): ResolvedSeedPlan {
+    const isProduction = env.NODE_ENV === 'production';
+    const allowDemo =
+        argv.includes('--demo') ||
+        ['true', '1', 'yes', 'on'].includes((env.ALLOW_DEMO_SEED ?? '').trim().toLowerCase());
+
+    const rawUser = (env.SEED_ADMIN_USERNAME ?? '').trim();
+    const rawEmail = (env.SEED_ADMIN_EMAIL ?? '').trim();
+    const rawPassword = env.SEED_ADMIN_PASSWORD ?? '';
+    const rawFullname = (env.SEED_ADMIN_FULLNAME ?? '').trim() || 'Quản trị viên hệ thống';
+
+    const hasAnyCustomAdminInput = Boolean(rawUser || rawEmail || rawPassword);
+    let customAdmin: SeedAdminBootstrapConfig | null = null;
+
+    if (hasAnyCustomAdminInput) {
+        if (!rawUser || !rawEmail || !rawEmail.includes('@') || !rawPassword) {
+            throw new Error(
+                'SEED_ADMIN_USERNAME, SEED_ADMIN_EMAIL hợp lệ và SEED_ADMIN_PASSWORD phải được cung cấp đầy đủ cùng nhau.',
+            );
+        }
+        if (
+            rawUser.toUpperCase().includes('CHANGE_ME') ||
+            rawEmail.toUpperCase().includes('CHANGE_ME') ||
+            rawPassword.toUpperCase().includes('CHANGE_ME')
+        ) {
+            throw new Error(
+                'Giá trị SEED_ADMIN_* vẫn đang là placeholder CHANGE_ME. Vui lòng đặt thông tin quản trị riêng trước khi chạy seed.',
+            );
+        }
+        if (rawPassword.length < 12 || FORBIDDEN_DEMO_PASSWORDS.has(rawPassword)) {
+            throw new Error(
+                'SEED_ADMIN_PASSWORD phải có ít nhất 12 ký tự và không được trùng với mật khẩu demo cố định.',
+            );
+        }
+        customAdmin = {
+            username: rawUser,
+            email: rawEmail,
+            password: rawPassword,
+            fullname: rawFullname,
+        };
+    }
+
+    if (isProduction && !allowDemo) {
+        return {
+            mode: 'production-safe',
+            seedDemoCatalogAndUsers: false,
+            customAdmin,
+        };
+    }
+
+    return {
+        mode: 'demo',
+        seedDemoCatalogAndUsers: true,
+        customAdmin,
+    };
+}
+
 async function main(): Promise<void> {
-    console.log('Seeding WebShop 2.0 PostgreSQL database...');
+    const plan = resolveSeedPlan(process.env, process.argv);
+    console.log(`Seeding WebShop 2.0 PostgreSQL database (mode=${plan.mode})...`);
 
     // 1. Roles & Permissions
     const adminRole = await prisma.role.upsert({
@@ -590,6 +676,94 @@ async function main(): Promise<void> {
         }
     }
 
+    const argonOpts: argon2.Options = {
+        type: argon2.argon2id,
+        memoryCost: 19456,
+        timeCost: 2,
+        parallelism: 1,
+    };
+
+    if (!plan.seedDemoCatalogAndUsers) {
+        // Production-safe seed: NEVER create fixed-password demo accounts or fake orders.
+        const existingCategoryCount = await prisma.category.count();
+        if (existingCategoryCount === 0) {
+            for (const cat of CATEGORIES_SEED) {
+                await prisma.category.upsert({
+                    where: { id: cat.id },
+                    update: { name: cat.name, note: cat.note, description: cat.description },
+                    create: {
+                        id: cat.id,
+                        name: cat.name,
+                        note: cat.note,
+                        description: cat.description,
+                    },
+                });
+            }
+        }
+
+        if (plan.customAdmin) {
+            const customAdminHash = await argon2.hash(plan.customAdmin.password, argonOpts);
+            const bootstrappedAdmin = await prisma.user.upsert({
+                where: { username: plan.customAdmin.username },
+                update: {
+                    email: plan.customAdmin.email,
+                    fullname: plan.customAdmin.fullname,
+                    passwordHash: customAdminHash,
+                    isActive: true,
+                },
+                create: {
+                    username: plan.customAdmin.username,
+                    email: plan.customAdmin.email,
+                    fullname: plan.customAdmin.fullname,
+                    passwordHash: customAdminHash,
+                    isActive: true,
+                },
+            });
+
+            for (const rId of [adminRole.id, staffRole.id, customerRole.id]) {
+                await prisma.userRole.upsert({
+                    where: { userId_roleId: { userId: bootstrappedAdmin.id, roleId: rId } },
+                    update: {},
+                    create: { userId: bootstrappedAdmin.id, roleId: rId },
+                });
+            }
+            console.log(
+                `[Production Seed] Bootstrapped dedicated administrator "${bootstrappedAdmin.username}" (${bootstrappedAdmin.email}).`,
+            );
+        } else {
+            const existingAdminCount = await prisma.userRole.count({
+                where: {
+                    roleId: adminRole.id,
+                    user: { isActive: true, deletedAt: null },
+                },
+            });
+            if (existingAdminCount === 0) {
+                throw new Error(
+                    'Security block: Chế độ production chặn tạo tài khoản demo với mật khẩu cố định. Vui lòng thiết lập SEED_ADMIN_USERNAME, SEED_ADMIN_EMAIL và SEED_ADMIN_PASSWORD (>= 12 ký tự) trong .env.',
+                );
+            }
+            console.log(
+                `[Production Seed] RBAC roles & permissions synchronized (${existingAdminCount} active admin account(s) already present).`,
+            );
+        }
+
+        await prisma.$executeRawUnsafe(
+            `SELECT setval(pg_get_serial_sequence('users', 'id'), COALESCE((SELECT MAX(id) FROM users), 1), true);`,
+        );
+        await prisma.$executeRawUnsafe(
+            `SELECT setval(pg_get_serial_sequence('products', 'id'), COALESCE((SELECT MAX(id) FROM products), 1000), true);`,
+        );
+        await prisma.$executeRawUnsafe(
+            `SELECT setval(pg_get_serial_sequence('orders', 'id'), COALESCE((SELECT MAX(id) FROM orders), 1), true);`,
+        );
+        console.log('Production-safe seed completed successfully.');
+        return;
+    }
+
+    console.warn(
+        '[DEV DEMO SEED] Seeding local demo catalog & accounts. Do NOT expose demo credentials publicly.',
+    );
+
     // 2. Categories
     const categoryById = new Map<string, (typeof CATEGORIES_SEED)[number]>();
     for (const cat of CATEGORIES_SEED) {
@@ -601,31 +775,35 @@ async function main(): Promise<void> {
         });
     }
 
-    // 3. Users (Argon2id hashed demo passwords)
-    const argonOpts: argon2.Options = {
-        type: argon2.argon2id,
-        memoryCost: 19456,
-        timeCost: 2,
-        parallelism: 1,
+    // 3. Users (Argon2id hashed demo passwords, or custom SEED_ADMIN_* if supplied)
+    const effectiveAdmin = plan.customAdmin ?? {
+        username: 'admin',
+        email: 'admin@webshop.local',
+        password: 'Admin@123456',
+        fullname: 'Dương Hải Lưu',
     };
 
     const [adminHash, staffHash, userHash, demoCustHash] = await Promise.all([
-        argon2.hash('Admin@123456', argonOpts),
+        argon2.hash(effectiveAdmin.password, argonOpts),
         argon2.hash('Staff@123456', argonOpts),
         argon2.hash('User@123456', argonOpts),
         argon2.hash('Customer@123456', argonOpts),
     ]);
 
     const adminUser = await prisma.user.upsert({
-        where: { username: 'admin' },
-        update: { fullname: 'Dương Hải Lưu', isActive: true },
-        create: {
-            id: 1,
-            legacyId: 1,
-            username: 'admin',
+        where: { username: effectiveAdmin.username },
+        update: {
+            fullname: effectiveAdmin.fullname,
+            email: effectiveAdmin.email,
             passwordHash: adminHash,
-            fullname: 'Dương Hải Lưu',
-            email: 'admin@webshop.local',
+            isActive: true,
+        },
+        create: {
+            ...(effectiveAdmin.username === 'admin' ? { id: 1, legacyId: 1 } : {}),
+            username: effectiveAdmin.username,
+            passwordHash: adminHash,
+            fullname: effectiveAdmin.fullname,
+            email: effectiveAdmin.email,
             isActive: true,
         },
     });
@@ -949,11 +1127,13 @@ async function main(): Promise<void> {
     console.log('Seed completed successfully.');
 }
 
-main()
-    .catch((err) => {
-        console.error('Seed error:', err);
-        process.exit(1);
-    })
-    .finally(async () => {
-        await prisma.$disconnect();
-    });
+if (!process.env.JEST_WORKER_ID) {
+    main()
+        .catch((err) => {
+            console.error('Seed error:', err);
+            process.exit(1);
+        })
+        .finally(async () => {
+            await prisma.$disconnect();
+        });
+}

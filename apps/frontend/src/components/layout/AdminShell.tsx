@@ -13,6 +13,7 @@ const MENU_ITEMS = [
     { href: '/admin', label: 'Dashboard', icon: 'dripicons-monitor' },
     { href: '/admin/products', label: 'Products', icon: 'dripicons-archive' },
     { href: '/admin/categories', label: 'Categories', icon: 'dripicons-menu' },
+    { href: '/admin/orders', label: 'Orders', icon: 'dripicons-cart' },
     { href: '/admin/customers', label: 'Customers', icon: 'dripicons-user' },
     { href: '/admin/authorities', label: 'Authorities', icon: 'dripicons-toggles' },
 ];
@@ -34,6 +35,7 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
             if (!hash) return;
             if (hash.includes('product')) router.replace('/admin/products');
             else if (hash.includes('category')) router.replace('/admin/categories');
+            else if (hash.includes('order')) router.replace('/admin/orders');
             else if (hash.includes('customer')) router.replace('/admin/customers');
             else if (hash.includes('authorize')) router.replace('/admin/authorities');
             else if (hash.includes('dashboard')) router.replace('/admin');

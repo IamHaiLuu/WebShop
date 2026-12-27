@@ -1,7 +1,9 @@
 import {
+    BadRequestException,
     Body,
     Controller,
     Get,
+    Headers,
     Param,
     ParseIntPipe,
     Patch,
@@ -28,14 +30,20 @@ export class OrdersController {
     @Post('checkout')
     @ApiOperation({
         summary:
-            'Atomically create PENDING order from server cart, reserve stock, and initiate payment',
+            'Atomically create PENDING order from locked server cart, re-verify prices, reserve stock, and initiate payment',
     })
     async checkout(
         @CurrentUser() user: AuthenticatedSessionUser,
         @Body() dto: CreateCheckoutDto,
         @Req() req: RequestWithAuth,
+        @Headers('idempotency-key') idempotencyHeader?: string,
+        @Headers('x-idempotency-key') legacyIdempotencyHeader?: string,
     ) {
-        return this.ordersService.checkout(user, dto, req.ip || '127.0.0.1');
+        const rawKey = (idempotencyHeader ?? legacyIdempotencyHeader ?? dto.idempotencyKey)?.trim();
+        if (rawKey && (rawKey.length < 8 || rawKey.length > 100)) {
+            throw new BadRequestException('Idempotency-Key phải có độ dài từ 8 đến 100 ký tự.');
+        }
+        return this.ordersService.checkout(user, dto, req.ip || '127.0.0.1', rawKey || undefined);
     }
 
     @Get('my')

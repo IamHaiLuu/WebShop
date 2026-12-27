@@ -301,6 +301,7 @@ model Order {
   id                    Int               @id @default(autoincrement())
   legacyId              BigInt?           @unique @map("legacy_id")
   orderCode             String            @unique @map("order_code") @db.VarChar(40)
+  idempotencyKey        String?           @map("idempotency_key") @db.VarChar(100)
   userId                Int               @map("user_id")
   address               String            @db.VarChar(255)
   country               String?           @default("Vietnam") @db.VarChar(80)
@@ -320,6 +321,7 @@ model Order {
   payments              Payment[]
   inventoryTransactions InventoryTransaction[]
 
+  @@unique([userId, idempotencyKey])
   @@index([userId, createdAt])
   @@index([paymentStatus, createdAt])
   @@index([orderStatus, reservationExpiresAt])
@@ -419,4 +421,28 @@ model PasswordResetToken {
 
   @@index([userId, expiresAt])
   @@map("password_reset_tokens")
+}
+
+model ContactMessage {
+  id        String   @id @default(uuid()) @db.Uuid
+  name      String   @db.VarChar(100)
+  email     String   @db.VarChar(150)
+  phone     String   @default("") @db.VarChar(30)
+  message   String   @db.Text
+  ipAddress String?  @map("ip_address") @db.VarChar(64)
+  createdAt DateTime @default(now()) @map("created_at")
+
+  @@index([email, createdAt])
+  @@map("contact_messages")
+}
+
+model NewsletterSubscriber {
+  id        String   @id @default(uuid()) @db.Uuid
+  email     String   @unique @db.VarChar(150)
+  isActive  Boolean  @default(true) @map("is_active")
+  ipAddress String?  @map("ip_address") @db.VarChar(64)
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  @@map("newsletter_subscribers")
 }

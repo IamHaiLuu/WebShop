@@ -16,6 +16,7 @@ export const QUERY_KEYS = {
     myOrders: ['shopping', 'my-orders'] as const,
     dashboard: ['admin', 'dashboard'] as const,
     adminProducts: ['admin', 'products'] as const,
+    adminOrders: ['admin', 'orders'] as const,
     adminUsers: ['admin', 'users'] as const,
     adminRoles: ['admin', 'roles'] as const,
     adminAuthorities: ['admin', 'authorities'] as const,

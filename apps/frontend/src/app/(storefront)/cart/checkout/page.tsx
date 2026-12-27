@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useQueryClient } from '@tanstack/react-query';
@@ -9,6 +9,13 @@ import { QUERY_KEYS, useAuthSession, useCart } from '../../../../hooks/use-shop-
 import { shoppingApi } from '../../../../services/shopping.service';
 import { useToastStore } from '../../../../stores/toast.store';
 import { ApiClientError } from '../../../../lib/api-client';
+
+function createCheckoutIdempotencyKey(): string {
+    if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+        return `ws-chk-${crypto.randomUUID()}`;
+    }
+    return `ws-chk-${Date.now()}-${Math.random().toString(36).slice(2, 12)}`;
+}
 
 export default function CheckoutPage() {
     const router = useRouter();
@@ -24,6 +31,7 @@ export default function CheckoutPage() {
     const [postalCode, setPostalCode] = useState('');
     const [isSubmitting, setIsSubmitting] = useState(false);
     const [priceChangedNotice, setPriceChangedNotice] = useState<string | null>(null);
+    const idempotencyKeyRef = useRef<string>(createCheckoutIdempotencyKey());
 
     useEffect(() => {
         if (!sessionLoading && !isAuthenticated) {
@@ -31,15 +39,23 @@ export default function CheckoutPage() {
         }
     }, [sessionLoading, isAuthenticated, router]);
 
+    const items = cart?.items ?? [];
+    const totalAmount = cart?.totalAmount ?? '0.00';
+
+    useEffect(() => {
+        idempotencyKeyRef.current = createCheckoutIdempotencyKey();
+    }, [totalAmount]);
+
     if (sessionLoading || !isAuthenticated || !session?.user) {
         return <div className="container py-5 text-center">Đang kiểm tra phiên đăng nhập...</div>;
     }
 
-    const items = cart?.items ?? [];
-    const totalAmount = cart?.totalAmount ?? '0.00';
     const todayFormatted = new Date().toLocaleDateString('en-GB').replace(/\//g, '-');
 
     const handlePurchase = async (confirmPriceChange = false) => {
+        if (isSubmitting) {
+            return;
+        }
         if (items.length === 0) {
             showToast('warning', 'Giỏ hàng trống!');
             return;
@@ -51,13 +67,19 @@ export default function CheckoutPage() {
 
         setIsSubmitting(true);
         setPriceChangedNotice(null);
+        const attemptKey = idempotencyKeyRef.current;
         try {
-            const result = await shoppingApi.checkout({
-                address: address.trim(),
-                country,
-                postalCode: postalCode.trim(),
-                confirmPriceChange,
-            });
+            const result = await shoppingApi.checkout(
+                {
+                    address: address.trim(),
+                    country,
+                    postalCode: postalCode.trim(),
+                    confirmPriceChange,
+                    expectedTotalUsd: totalAmount,
+                    idempotencyKey: attemptKey,
+                },
+                attemptKey,
+            );
 
             await queryClient.invalidateQueries({ queryKey: QUERY_KEYS.cart });
             await queryClient.invalidateQueries({ queryKey: QUERY_KEYS.myOrders });
@@ -69,9 +91,17 @@ export default function CheckoutPage() {
             }
         } catch (err) {
             if (err instanceof ApiClientError && err.statusCode === 409) {
+                idempotencyKeyRef.current = createCheckoutIdempotencyKey();
                 await queryClient.invalidateQueries({ queryKey: QUERY_KEYS.cart });
                 setPriceChangedNotice(err.message);
             } else {
+                if (
+                    err instanceof ApiClientError &&
+                    err.statusCode >= 400 &&
+                    err.statusCode < 500
+                ) {
+                    idempotencyKeyRef.current = createCheckoutIdempotencyKey();
+                }
                 const msg =
                     err instanceof ApiClientError ? err.message : 'Lỗi tạo đơn hàng thanh toán';
                 showToast('error', msg);
@@ -102,15 +132,24 @@ export default function CheckoutPage() {
                             </div>
 
                             <div className="edit-checkout-information">
-                                <div className="edit-checkout-form">
+                                <form
+                                    className="edit-checkout-form"
+                                    method="POST"
+                                    action="/api/v1/orders/checkout"
+                                    onSubmit={(e) => {
+                                        e.preventDefault();
+                                        void handlePurchase(false);
+                                    }}
+                                >
                                     <h4 className="title">Shipping address</h4>
 
                                     {priceChangedNotice && (
-                                        <div className="alert alert-warning mb-3">
+                                        <div className="alert alert-warning mb-3" role="status">
                                             <p className="mb-2">{priceChangedNotice}</p>
                                             <button
                                                 type="button"
                                                 className="btn btn-sm btn-dark"
+                                                disabled={isSubmitting}
                                                 onClick={() => void handlePurchase(true)}
                                             >
                                                 Xác nhận giá mới và tiếp tục thanh toán
@@ -173,11 +212,16 @@ export default function CheckoutPage() {
                                                 <input
                                                     type="text"
                                                     id="checkout-address"
+                                                    name="address"
                                                     className="form-control"
                                                     placeholder="address"
                                                     autoComplete="street-address"
                                                     value={address}
-                                                    onChange={(e) => setAddress(e.target.value)}
+                                                    onChange={(e) => {
+                                                        setAddress(e.target.value);
+                                                        idempotencyKeyRef.current =
+                                                            createCheckoutIdempotencyKey();
+                                                    }}
                                                     required
                                                 />
                                                 <label htmlFor="checkout-address">Address</label>
@@ -188,9 +232,15 @@ export default function CheckoutPage() {
                                             <div className="form-floating">
                                                 <select
                                                     id="checkout-country"
+                                                    name="country"
                                                     className="form-select form-control"
+                                                    autoComplete="country-name"
                                                     value={country}
-                                                    onChange={(e) => setCountry(e.target.value)}
+                                                    onChange={(e) => {
+                                                        setCountry(e.target.value);
+                                                        idempotencyKeyRef.current =
+                                                            createCheckoutIdempotencyKey();
+                                                    }}
                                                 >
                                                     <option value="Vietnam">Vietnam</option>
                                                     <option value="Singapore">Singapore</option>
@@ -210,11 +260,16 @@ export default function CheckoutPage() {
                                                 <input
                                                     type="text"
                                                     id="checkout-postal"
+                                                    name="postalCode"
                                                     className="form-control"
                                                     placeholder="Postal code"
                                                     autoComplete="postal-code"
                                                     value={postalCode}
-                                                    onChange={(e) => setPostalCode(e.target.value)}
+                                                    onChange={(e) => {
+                                                        setPostalCode(e.target.value);
+                                                        idempotencyKeyRef.current =
+                                                            createCheckoutIdempotencyKey();
+                                                    }}
                                                 />
                                                 <label htmlFor="checkout-postal">Postal code</label>
                                             </div>
@@ -223,14 +278,13 @@ export default function CheckoutPage() {
                                         <div className="col-12">
                                             <div className="btn-box">
                                                 <button
-                                                    type="button"
+                                                    type="submit"
                                                     className="btn-shipping"
                                                     disabled={
                                                         isSubmitting ||
                                                         cartLoading ||
                                                         items.length === 0
                                                     }
-                                                    onClick={() => void handlePurchase(false)}
                                                 >
                                                     {isSubmitting
                                                         ? 'Đang xử lý...'
@@ -242,7 +296,7 @@ export default function CheckoutPage() {
                                             </div>
                                         </div>
                                     </div>
-                                </div>
+                                </form>
                             </div>
                         </div>
 

@@ -12,6 +12,8 @@ export interface CreateOrderPersistenceInput {
     exchangeRateUsdToVnd: number;
     reservationTtlMinutes: number;
     allowPriceSync?: boolean;
+    expectedTotalUsd?: string;
+    idempotencyKey?: string;
 }
 
 export interface CreatedOrderAndPayment {
@@ -19,6 +21,7 @@ export interface CreatedOrderAndPayment {
     paymentId: string;
     transactionRef: string;
     provider: PaymentProviderCode;
+    reusedIdempotentOrder?: boolean;
 }
 
 export interface OrdersRepository {

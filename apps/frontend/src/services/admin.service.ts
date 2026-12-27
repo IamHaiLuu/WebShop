@@ -3,6 +3,7 @@ import {
     OrderDto,
     OrderStatus,
     PaginatedData,
+    PaymentStatus,
     RoleCode,
     RoleDto,
     UserAuthorityEntryDto,
@@ -72,8 +73,26 @@ export const adminApi = {
             method: 'DELETE',
         }),
 
-    getAllOrders: (page = 1, limit = 20) =>
-        apiFetch<PaginatedData<OrderDto>>(`/orders?page=${page}&limit=${limit}`, {
+    getAllOrders: (
+        params: {
+            page?: number;
+            limit?: number;
+            orderStatus?: OrderStatus;
+            paymentStatus?: PaymentStatus;
+        } = {},
+    ) => {
+        const qs = new URLSearchParams();
+        qs.set('page', String(params.page ?? 1));
+        qs.set('limit', String(params.limit ?? 100));
+        if (params.orderStatus) qs.set('orderStatus', params.orderStatus);
+        if (params.paymentStatus) qs.set('paymentStatus', params.paymentStatus);
+        return apiFetch<PaginatedData<OrderDto>>(`/orders?${qs.toString()}`, {
+            cache: 'no-store',
+        });
+    },
+
+    getOrderDetail: (orderId: number) =>
+        apiFetch<OrderDto>(`/orders/${orderId}`, {
             cache: 'no-store',
         }),
 

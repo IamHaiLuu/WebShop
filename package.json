@@ -10,6 +10,8 @@
     "scripts": {
         "build": "pnpm --filter @webshop/shared-utils build && pnpm --filter @webshop/contracts build && pnpm --filter @webshop/backend build && pnpm --filter @webshop/frontend build",
         "typecheck": "pnpm -r typecheck",
+        "test": "pnpm --filter @webshop/backend test",
+        "test:404": "node scripts/test-frontend-404.mjs",
         "format": "prettier --write .",
         "format:check": "prettier --check .",
         "db:generate": "pnpm --filter @webshop/backend prisma:generate",

@@ -1,20 +1,46 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useId, useState } from 'react';
 import Link from 'next/link';
+import { newsletterSubscribeSchema } from '@webshop/contracts';
+import { catalogApi } from '../../services/catalog.service';
+import { ApiClientError } from '../../lib/api-client';
 import { useToastStore } from '../../stores/toast.store';
 
 export function StorefrontFooter() {
+    const newsletterInputId = useId();
     const [newsletterEmail, setNewsletterEmail] = useState('');
+    const [isSubmitting, setIsSubmitting] = useState(false);
     const showToast = useToastStore((s) => s.showToast);
 
-    const handleSubscribe = () => {
-        if (!newsletterEmail.trim() || !newsletterEmail.includes('@')) {
-            showToast('warning', 'Vui lòng nhập địa chỉ email hợp lệ!');
+    const handleSubscribe = async (e: React.FormEvent<HTMLFormElement>) => {
+        e.preventDefault();
+        if (isSubmitting) {
             return;
         }
-        showToast('success', 'Đăng ký nhận bản tin thành công!');
-        setNewsletterEmail('');
+
+        const parsed = newsletterSubscribeSchema.safeParse({ email: newsletterEmail });
+        if (!parsed.success) {
+            const firstErr =
+                parsed.error.issues[0]?.message || 'Vui lòng nhập địa chỉ email hợp lệ!';
+            showToast('warning', firstErr);
+            return;
+        }
+
+        setIsSubmitting(true);
+        try {
+            const res = await catalogApi.subscribeNewsletter(parsed.data.email);
+            showToast(res.alreadySubscribed ? 'info' : 'success', res.message);
+            setNewsletterEmail('');
+        } catch (err) {
+            const msg =
+                err instanceof ApiClientError
+                    ? err.message
+                    : 'Không thể lưu đăng ký bản tin lúc này. Vui lòng thử lại sau.';
+            showToast('error', msg);
+        } finally {
+            setIsSubmitting(false);
+        }
     };
 
     return (
@@ -97,28 +123,44 @@ export function StorefrontFooter() {
 
                         <div className="col-sm-6 col-lg-3">
                             <div className="widget-item">
-                                <h4 className="widget-title">newsletter</h4>
+                                <h4 className="widget-title" id="footer-newsletter-heading">
+                                    newsletter
+                                </h4>
                                 <div className="widget-newsletter">
                                     <div className="newsletter-form">
                                         <form
-                                            onSubmit={(e) => {
-                                                e.preventDefault();
-                                                handleSubscribe();
-                                            }}
+                                            method="POST"
+                                            action="/api/v1/notifications/newsletter"
+                                            aria-labelledby="footer-newsletter-heading"
+                                            onSubmit={(e) => void handleSubscribe(e)}
                                         >
+                                            <label
+                                                htmlFor={newsletterInputId}
+                                                className="visually-hidden"
+                                            >
+                                                Địa chỉ email nhận bản tin
+                                            </label>
                                             <input
+                                                id={newsletterInputId}
+                                                name="email"
                                                 type="email"
                                                 className="form-control"
                                                 placeholder="email@example.com"
+                                                autoComplete="email"
+                                                autoCorrect="off"
+                                                autoCapitalize="none"
+                                                spellCheck={false}
+                                                required
+                                                disabled={isSubmitting}
                                                 value={newsletterEmail}
                                                 onChange={(e) => setNewsletterEmail(e.target.value)}
                                             />
                                             <button
                                                 className="btn-submit"
-                                                type="button"
-                                                onClick={handleSubscribe}
+                                                type="submit"
+                                                disabled={isSubmitting}
                                             >
-                                                Subscribe
+                                                {isSubmitting ? 'Saving...' : 'Subscribe'}
                                             </button>
                                         </form>
                                     </div>

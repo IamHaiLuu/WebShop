@@ -1,9 +1,10 @@
-import { Body, Controller, Global, Injectable, Logger, Module, Post } from '@nestjs/common';
+import { Body, Controller, Global, Injectable, Logger, Module, Post, Req } from '@nestjs/common';
 import { ApiTags, ApiOperation } from '@nestjs/swagger';
 import { IsEmail, IsOptional, IsString, MaxLength, MinLength } from 'class-validator';
 import * as nodemailer from 'nodemailer';
 import { loadAppEnv } from '../../config/env.config';
-import { Public } from '../../common/decorators/auth.decorators';
+import { Public, type RequestWithAuth } from '../../common/decorators/auth.decorators';
+import { PrismaService } from '../../infrastructure/prisma/prisma.service';
 import { AuditLogsService } from '../audit-logs/audit-logs.module';
 
 export class ContactMessageDto {
@@ -23,8 +24,14 @@ export class ContactMessageDto {
 
     @IsString()
     @MinLength(3)
-    @MaxLength(2000)
+    @MaxLength(5000)
     message: string;
+}
+
+export class NewsletterSubscribeDto {
+    @IsEmail({}, { message: 'Vui lòng nhập địa chỉ email hợp lệ.' })
+    @MaxLength(150)
+    email: string;
 }
 
 @Injectable()
@@ -32,7 +39,10 @@ export class NotificationsService {
     private readonly logger = new Logger(NotificationsService.name);
     private transporter: nodemailer.Transporter | null = null;
 
-    constructor(private readonly auditLogs: AuditLogsService) {
+    constructor(
+        private readonly prisma: PrismaService,
+        private readonly auditLogs: AuditLogsService,
+    ) {
         const env = loadAppEnv();
         if (env.SMTP_ENABLED && env.SMTP_USER && env.SMTP_PASSWORD) {
             this.transporter = nodemailer.createTransport({
@@ -95,20 +105,78 @@ export class NotificationsService {
     async submitContactInquiry(
         dto: ContactMessageDto,
         ipAddress?: string,
-    ): Promise<{ message: string }> {
+    ): Promise<{ id: string; message: string }> {
+        // Persist the COMPLETE contact message directly to PostgreSQL FIRST.
+        // Never catch/swallow database errors here: if persistence fails, the API must fail honestly.
+        const saved = await this.prisma.contactMessage.create({
+            data: {
+                name: dto.name.trim(),
+                email: dto.email.trim().toLowerCase(),
+                phone: dto.phone?.trim() ?? '',
+                message: dto.message.trim(),
+                ipAddress: ipAddress ?? null,
+            },
+        });
+
         await this.auditLogs.record({
             action: 'CONTACT_FORM_SUBMITTED',
-            entityType: 'ContactInquiry',
+            entityType: 'ContactMessage',
+            entityId: saved.id,
             metadata: {
-                name: dto.name,
-                email: dto.email,
-                phone: dto.phone ?? '',
-                messagePreview: dto.message.slice(0, 120),
+                name: saved.name,
+                email: saved.email,
+                phone: saved.phone ?? '',
+                messageLength: saved.message.length,
             },
             ipAddress,
         });
+
         return {
+            id: saved.id,
             message: 'Cảm ơn bạn đã liên hệ! Tin nhắn của bạn đã được ghi nhận thành công.',
+        };
+    }
+
+    async subscribeNewsletter(
+        dto: NewsletterSubscribeDto,
+        ipAddress?: string,
+    ): Promise<{ id: string; email: string; alreadySubscribed: boolean; message: string }> {
+        const normalizedEmail = dto.email.trim().toLowerCase();
+        const existing = await this.prisma.newsletterSubscriber.findUnique({
+            where: { email: normalizedEmail },
+        });
+
+        const saved = await this.prisma.newsletterSubscriber.upsert({
+            where: { email: normalizedEmail },
+            update: {
+                isActive: true,
+                ...(ipAddress ? { ipAddress } : {}),
+            },
+            create: {
+                email: normalizedEmail,
+                isActive: true,
+                ipAddress: ipAddress ?? null,
+            },
+        });
+
+        await this.auditLogs.record({
+            action: 'NEWSLETTER_SUBSCRIBED',
+            entityType: 'NewsletterSubscriber',
+            entityId: saved.id,
+            metadata: {
+                email: saved.email,
+                alreadySubscribed: Boolean(existing?.isActive),
+            },
+            ipAddress,
+        });
+
+        return {
+            id: saved.id,
+            email: saved.email,
+            alreadySubscribed: Boolean(existing?.isActive),
+            message: existing?.isActive
+                ? 'Email này đã được đăng ký nhận bản tin trước đó.'
+                : 'Đăng ký nhận bản tin thành công!',
         };
     }
 }
@@ -120,9 +188,16 @@ export class NotificationsController {
 
     @Public()
     @Post('contact')
-    @ApiOperation({ summary: 'Submit storefront contact form' })
-    async submitContact(@Body() dto: ContactMessageDto) {
-        return this.notificationsService.submitContactInquiry(dto);
+    @ApiOperation({ summary: 'Submit storefront contact form (persists full message)' })
+    async submitContact(@Body() dto: ContactMessageDto, @Req() req: RequestWithAuth) {
+        return this.notificationsService.submitContactInquiry(dto, req.ip);
+    }
+
+    @Public()
+    @Post('newsletter')
+    @ApiOperation({ summary: 'Subscribe email to storefront newsletter' })
+    async subscribeNewsletter(@Body() dto: NewsletterSubscribeDto, @Req() req: RequestWithAuth) {
+        return this.notificationsService.subscribeNewsletter(dto, req.ip);
     }
 }
 

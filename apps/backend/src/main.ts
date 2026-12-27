@@ -36,7 +36,14 @@ async function bootstrap(): Promise<void> {
         origin: allowedOrigins,
         credentials: true,
         methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
-        allowedHeaders: ['Content-Type', 'Authorization', 'X-CSRF-Token', 'X-Request-Id'],
+        allowedHeaders: [
+            'Content-Type',
+            'Authorization',
+            'X-CSRF-Token',
+            'X-Request-Id',
+            'Idempotency-Key',
+            'X-Idempotency-Key',
+        ],
     });
 
     app.setGlobalPrefix('api/v1');

@@ -23,6 +23,8 @@ const envSchema = z.object({
     COOKIE_SECURE: booleanFromEnv.default(false),
     PASSWORD_RESET_TTL_MINUTES: z.coerce.number().int().positive().default(30),
 
+    ALLOW_DEMO_SEED: booleanFromEnv.default(false),
+
     S3_ENDPOINT: z.string().default('http://127.0.0.1:3900'),
     S3_REGION: z.string().default('garage'),
     S3_FORCE_PATH_STYLE: booleanFromEnv.default(true),
@@ -81,6 +83,77 @@ const envSchema = z.object({
 
 export type AppEnvConfig = z.infer<typeof envSchema>;
 
+export function isLoopbackOrigin(rawUrl: string): boolean {
+    try {
+        const parsed = new URL(rawUrl);
+        const host = parsed.hostname.toLowerCase();
+        return host === 'localhost' || host === '127.0.0.1' || host === '::1' || host === '[::1]';
+    } catch {
+        return false;
+    }
+}
+
+function isPlaceholderOrWeakSecret(secret: string): boolean {
+    const lower = secret.toLowerCase();
+    return (
+        secret.length < 32 ||
+        lower.includes('change_me') ||
+        lower.includes('dev-only-') ||
+        lower.includes('placeholder')
+    );
+}
+
+/**
+ * Enforces OWASP session cookie, secret hygiene, and payment gateway safety
+ * whenever the application is exposed on a non-loopback origin (e.g. Cloudflare Tunnel)
+ * or running HTTPS in production.
+ */
+export function validatePublicDeploymentSecurity(cfg: AppEnvConfig): void {
+    if (cfg.NODE_ENV === 'test') {
+        return;
+    }
+
+    const isLocal = isLoopbackOrigin(cfg.APP_PUBLIC_URL);
+    const isHttps = cfg.APP_PUBLIC_URL.toLowerCase().startsWith('https://');
+
+    if (!isLocal) {
+        if (cfg.NODE_ENV !== 'production') {
+            throw new Error(
+                'Security block: Public non-loopback APP_PUBLIC_URL requires NODE_ENV=production (see .env.production.example).',
+            );
+        }
+        if (!isHttps) {
+            throw new Error(
+                'Security block: Public non-loopback APP_PUBLIC_URL must use https:// (e.g., via Cloudflare Tunnel).',
+            );
+        }
+        if (!cfg.COOKIE_SECURE) {
+            throw new Error(
+                'Security block: Public HTTPS deployment requires COOKIE_SECURE=true so session cookies carry the Secure attribute.',
+            );
+        }
+        if (cfg.PAYMENT_MOCK_ENABLED || cfg.PAYMENT_DEFAULT_PROVIDER === PaymentProviderCode.MOCK) {
+            throw new Error(
+                'Security block: Mock Payment must be disabled (PAYMENT_MOCK_ENABLED=false, PAYMENT_DEFAULT_PROVIDER=VNPAY) on public deployments.',
+            );
+        }
+        if (
+            isPlaceholderOrWeakSecret(cfg.SESSION_SECRET) ||
+            isPlaceholderOrWeakSecret(cfg.CSRF_SECRET)
+        ) {
+            throw new Error(
+                'Security block: SESSION_SECRET and CSRF_SECRET must be unique >=32-character secrets (not placeholders) on public deployments.',
+            );
+        }
+    }
+
+    if (cfg.NODE_ENV === 'production' && isHttps && !cfg.COOKIE_SECURE) {
+        throw new Error(
+            'Security block: Production HTTPS configuration requires COOKIE_SECURE=true.',
+        );
+    }
+}
+
 let cachedEnv: AppEnvConfig | null = null;
 
 export function loadAppEnv(): AppEnvConfig {
@@ -101,22 +174,7 @@ export function loadAppEnv(): AppEnvConfig {
         throw new Error(`Invalid environment configuration: ${formatted}`);
     }
     const cfg = parsed.data;
-    // Guardrail: never allow Mock payment in public production unless explicitly running local demo mode
-    if (
-        cfg.NODE_ENV === 'production' &&
-        cfg.APP_PUBLIC_URL.startsWith('https://') &&
-        cfg.PAYMENT_MOCK_ENABLED
-    ) {
-        // Allow override only on localhost; block on public HTTPS domain
-        const isLocal =
-            cfg.APP_PUBLIC_URL.includes('localhost') || cfg.APP_PUBLIC_URL.includes('127.0.0.1');
-        if (!isLocal) {
-            cfg.PAYMENT_MOCK_ENABLED = false;
-            if (cfg.PAYMENT_DEFAULT_PROVIDER === PaymentProviderCode.MOCK) {
-                cfg.PAYMENT_DEFAULT_PROVIDER = PaymentProviderCode.VNPAY;
-            }
-        }
-    }
+    validatePublicDeploymentSecurity(cfg);
     cachedEnv = cfg;
     return cfg;
 }

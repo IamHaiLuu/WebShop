@@ -1,0 +1,58 @@
+name: WebShop CI
+
+on:
+    push:
+        branches: [main, master, webshop-v2]
+    pull_request:
+        branches: [main, master, webshop-v2]
+
+concurrency:
+    group: ci-${{ github.ref }}
+    cancel-in-progress: true
+
+jobs:
+    verify:
+        name: Format, Typecheck, Regression Tests, Build & HTTP 404 Check
+        runs-on: ubuntu-latest
+        timeout-minutes: 15
+
+        steps:
+            - name: Checkout repository
+              uses: actions/checkout@v4
+
+            - name: Setup pnpm
+              uses: pnpm/action-setup@v4
+
+            - name: Setup Node.js 22 LTS
+              uses: actions/setup-node@v4
+              with:
+                  node-version: '22'
+                  cache: 'pnpm'
+
+            - name: Install dependencies (frozen lockfile)
+              run: pnpm install --frozen-lockfile
+
+            - name: Check Prettier code formatting
+              run: pnpm format:check
+
+            - name: Generate Prisma Client
+              run: pnpm db:generate
+
+            - name: Build shared workspace packages
+              run: pnpm --filter @webshop/shared-utils build && pnpm --filter @webshop/contracts build
+
+            - name: Run strict TypeScript typecheck across all workspaces
+              run: pnpm typecheck
+
+            - name: Run Backend unit & concurrency regression tests
+              env:
+                  NODE_ENV: test
+              run: pnpm test
+
+            - name: Build Backend & Frontend production bundles
+              env:
+                  DATABASE_URL: postgresql://test:test@127.0.0.1:5432/webshop_v2?schema=public
+              run: pnpm build
+
+            - name: Verify Frontend production server returns real HTTP 404 for unknown routes
+              run: pnpm test:404
