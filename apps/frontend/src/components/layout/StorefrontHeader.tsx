@@ -11,6 +11,7 @@ import {
     useCart,
     useCartActions,
     useCategories,
+    useSiteSettings,
 } from '../../hooks/use-shop-queries';
 import { authApi } from '../../services/auth.service';
 import { useToastStore } from '../../stores/toast.store';
@@ -34,6 +35,7 @@ export function StorefrontHeader({
     const showToast = useToastStore((s) => s.showToast);
 
     const { data: session } = useAuthSession();
+    const { data: siteSettings } = useSiteSettings();
     const { data: fetchedCategories } = useCategories();
     const categories =
         fetchedCategories && fetchedCategories.length > 0 ? fetchedCategories : initialCategories;
@@ -101,8 +103,74 @@ export function StorefrontHeader({
     const cartAmount = isAuthenticated ? (cart?.totalAmount ?? '0.00') : '0.00';
     const cartItems = isAuthenticated ? (cart?.items ?? []) : [];
 
+    useEffect(() => {
+        if (siteSettings?.siteTitle) {
+            document.title = siteSettings.siteTitle;
+        }
+    }, [siteSettings?.siteTitle]);
+
+    const logoSrc = siteSettings?.logoUrl?.trim() || '/assets/img/logo.png';
+    const storeName = siteSettings?.storeName?.trim() || 'Julie';
+    const customAccent =
+        siteSettings?.brandAccentColor && siteSettings.brandAccentColor.toLowerCase() !== '#f76b6a'
+            ? siteSettings.brandAccentColor
+            : null;
+
     return (
         <>
+            {customAccent && (
+                <style>{`
+                    .btn-slider, .btn-theme, .btn-shipping, .btn-payment,
+                    .scroll-to-top, .off-canvas-wrapper .btn-menu-close,
+                    .footer-area .widget-newsletter .newsletter-form .btn-submit {
+                        background-color: ${customAccent} !important;
+                        border-color: ${customAccent} !important;
+                    }
+                    .header-area .header-navigation-area .main-menu > li.active > a,
+                    .header-area .header-navigation-area .main-menu > li > a:hover,
+                    .product-item .inner-content .product-info .prices .price {
+                        color: ${customAccent} !important;
+                    }
+                `}</style>
+            )}
+
+            {siteSettings?.announcementEnabled && siteSettings.announcementText && (
+                <div
+                    role="region"
+                    aria-label="Thông báo cửa hàng"
+                    style={{
+                        backgroundColor: customAccent || '#f76b6a',
+                        color: '#fff',
+                        textAlign: 'center',
+                        padding: '8px 16px',
+                        fontSize: '13px',
+                        fontWeight: 500,
+                    }}
+                >
+                    {siteSettings.announcementLink ? (
+                        <Link
+                            href={siteSettings.announcementLink}
+                            style={{ color: '#fff', textDecoration: 'underline' }}
+                        >
+                            {siteSettings.announcementText}
+                        </Link>
+                    ) : (
+                        <span>{siteSettings.announcementText}</span>
+                    )}
+                </div>
+            )}
+
+            {siteSettings?.maintenanceMode && (
+                <div
+                    role="alert"
+                    className="alert alert-warning mb-0 rounded-0 text-center py-2 px-3"
+                >
+                    <strong>Thông báo bảo trì:</strong>{' '}
+                    {siteSettings.maintenanceMessage ||
+                        'Cửa hàng đang bảo trì nâng cấp hệ thống. Quý khách vui lòng quay lại sau.'}
+                </div>
+            )}
+
             <header className={`header-area header-default sticky-header headroom ${stickyClass}`}>
                 <div className="container">
                     <div className="row align-items-center">
@@ -111,8 +179,8 @@ export function StorefrontHeader({
                                 <Link href="/">
                                     <img
                                         className="logo-main"
-                                        src="/assets/img/logo.png"
-                                        alt="Julie"
+                                        src={logoSrc}
+                                        alt={storeName}
                                         width={69}
                                         height={32}
                                     />

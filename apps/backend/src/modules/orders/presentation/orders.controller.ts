@@ -26,6 +26,7 @@ import {
     ConfirmOrderRefundDto,
     CreateCheckoutDto,
     UpdateOrderStatusDto,
+    UpdateOrderSupportNoteDto,
 } from '../application/dto/orders.dto';
 import { OrdersService } from '../application/services/orders.service';
 
@@ -138,6 +139,20 @@ export class OrdersController {
         @Req() req: RequestWithAuth,
     ) {
         return this.ordersService.confirmOrderRefund(id, dto, actor, req.ip);
+    }
+
+    @Roles(RoleCode.ADMIN, RoleCode.STAFF)
+    @Patch(':id/support-note')
+    @ApiOperation({
+        summary: 'Update shipping tracking code & internal customer support note (Admin & Staff)',
+    })
+    async updateSupportNote(
+        @Param('id', ParseIntPipe) id: number,
+        @Body() dto: UpdateOrderSupportNoteDto,
+        @CurrentUser() actor: AuthenticatedSessionUser,
+        @Req() req: RequestWithAuth,
+    ) {
+        return this.ordersService.updateSupportNote(id, dto, actor, req.ip);
     }
 
     @Roles(RoleCode.ADMIN)

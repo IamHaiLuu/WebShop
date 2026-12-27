@@ -1,5 +1,5 @@
 import 'reflect-metadata';
-import { BadRequestException } from '@nestjs/common';
+import { BadRequestException, ForbiddenException } from '@nestjs/common';
 import { OrderStatus, PaymentStatus, RoleCode } from '@webshop/contracts';
 import { ROLES_KEY } from '../src/common/decorators/auth.decorators';
 import { OrdersController } from '../src/modules/orders/presentation/orders.controller';
@@ -7,9 +7,13 @@ import { OrdersService } from '../src/modules/orders/application/services/orders
 import { InventoryController, InventoryService } from '../src/modules/inventory/inventory.module';
 import { ProductsController } from '../src/modules/products/products.module';
 import { CategoriesController } from '../src/modules/categories/categories.module';
-import { UsersController } from '../src/modules/users/users.module';
+import { UsersController, UsersService } from '../src/modules/users/users.module';
 import { DashboardController } from '../src/modules/dashboard/dashboard.module';
 import { NotificationsController } from '../src/modules/notifications/notifications.module';
+import {
+    AppSettingsController,
+    AppSettingsService,
+} from '../src/modules/app-settings/app-settings.module';
 
 describe('Admin Exception Controls, Inventory Adjustment & Strict ADMIN RBAC', () => {
     it('restricts all direct exception override and recovery endpoints strictly to RoleCode.ADMIN', () => {
@@ -23,6 +27,8 @@ describe('Admin Exception Controls, Inventory Adjustment & Strict ADMIN RBAC', (
             [DashboardController.prototype, 'clearCache'],
             [NotificationsController.prototype, 'deleteContact'],
             [NotificationsController.prototype, 'updateSubscriber'],
+            [AppSettingsController.prototype, 'updateSettings'],
+            [AppSettingsController.prototype, 'resetSettings'],
         ];
 
         for (const [proto, methodName] of adminOnlyMethods) {
@@ -32,6 +38,90 @@ describe('Admin Exception Controls, Inventory Adjustment & Strict ADMIN RBAC', (
             );
             expect(roles).toEqual([RoleCode.ADMIN]);
         }
+
+        const staffAndAdminMethods: Array<[object, string]> = [
+            [OrdersController.prototype, 'updateSupportNote'],
+            [UsersController.prototype, 'getSupportSummary'],
+            [UsersController.prototype, 'sendPasswordReset'],
+            [NotificationsController.prototype, 'updateContact'],
+            [AppSettingsController.prototype, 'getAdminSettings'],
+        ];
+
+        for (const [proto, methodName] of staffAndAdminMethods) {
+            const roles = Reflect.getMetadata(
+                ROLES_KEY,
+                (proto as Record<string, unknown>)[methodName] as object,
+            );
+            expect(roles).toEqual([RoleCode.ADMIN, RoleCode.STAFF]);
+        }
+    });
+
+    it('AppSettingsService rejects unsafe URLs/colors and persists valid no-code settings with audit log', async () => {
+        const prismaMock = {
+            appSetting: {
+                findUnique: jest.fn().mockResolvedValue(null),
+                upsert: jest.fn().mockImplementation(async ({ create }) => ({
+                    key: create.key,
+                    value: create.value,
+                    updatedAt: new Date('2026-12-27T14:00:00.000Z'),
+                })),
+            },
+        };
+        const redisMock = {
+            getJson: jest.fn().mockResolvedValue(null),
+            setJson: jest.fn().mockResolvedValue(undefined),
+            invalidateByPrefix: jest.fn().mockResolvedValue(undefined),
+        };
+        const auditLogs = { record: jest.fn().mockResolvedValue(undefined) };
+
+        const service = new AppSettingsService(
+            prismaMock as never,
+            redisMock as never,
+            auditLogs as never,
+        );
+        const adminActor = {
+            userId: 1,
+            username: 'admin',
+            email: 'admin@julie.local',
+            fullname: 'Administrator',
+            roles: [RoleCode.ADMIN],
+            sessionId: 'sess-1',
+            csrfToken: 'csrf-test',
+        };
+
+        await expect(
+            service.updateSiteSettings({ logoUrl: 'javascript:alert(1)' }, adminActor),
+        ).rejects.toThrow(BadRequestException);
+
+        await expect(
+            service.updateSiteSettings({ brandAccentColor: 'red' }, adminActor),
+        ).rejects.toThrow(BadRequestException);
+
+        const updated = await service.updateSiteSettings(
+            {
+                storeName: 'Julie Boutique',
+                domesticShippingFeeUsd: '2.5',
+                exchangeRateUsdToVnd: 25500,
+                announcementEnabled: true,
+                announcementText: 'Khuyến mãi cuối năm!',
+            },
+            adminActor,
+            '127.0.0.1',
+        );
+
+        expect(updated.storeName).toBe('Julie Boutique');
+        expect(updated.domesticShippingFeeUsd).toBe('2.50');
+        expect(updated.exchangeRateUsdToVnd).toBe(25500);
+        expect(updated.announcementEnabled).toBe(true);
+        expect(prismaMock.appSetting.upsert).toHaveBeenCalledTimes(1);
+        expect(redisMock.invalidateByPrefix).toHaveBeenCalledWith('cache:settings:');
+        expect(auditLogs.record).toHaveBeenCalledWith(
+            expect.objectContaining({
+                action: 'ADMIN_SITE_SETTINGS_UPDATED',
+                entityType: 'AppSetting',
+                entityId: 'site_settings',
+            }),
+        );
     });
 
     it('OrdersService.adminOverrideOrder records full before/after audit log and invalidates caches', async () => {
@@ -195,6 +285,70 @@ describe('Admin Exception Controls, Inventory Adjustment & Strict ADMIN RBAC', (
                 action: 'ADMIN_INVENTORY_ADJUSTED',
                 entityType: 'Product',
                 entityId: 1001,
+            }),
+        );
+    });
+
+    it('UsersService.issuePasswordResetForCustomer blocks STAFF from resetting ADMIN accounts but allows CUSTOMER', async () => {
+        const prismaMock = {
+            user: {
+                findFirst: jest
+                    .fn()
+                    .mockResolvedValueOnce({
+                        id: 1,
+                        username: 'admin',
+                        email: 'admin@julie.local',
+                        userRoles: [{ role: { code: 'ADMIN' } }],
+                    })
+                    .mockResolvedValueOnce({
+                        id: 5,
+                        username: 'customer1',
+                        email: 'customer1@julie.local',
+                        userRoles: [{ role: { code: 'CUSTOMER' } }],
+                    }),
+            },
+            passwordResetToken: {
+                updateMany: jest.fn().mockResolvedValue({ count: 0 }),
+                create: jest.fn().mockResolvedValue({ id: 'tok-1' }),
+            },
+            $transaction: jest.fn(async (ops: Promise<unknown>[]) => Promise.all(ops)),
+        };
+        const auditLogs = { record: jest.fn().mockResolvedValue(undefined) };
+        const notifications = {
+            sendPasswordResetEmail: jest.fn().mockResolvedValue({ deliveryMode: 'console' }),
+        };
+
+        const service = new UsersService(
+            prismaMock as never,
+            {} as never,
+            {} as never,
+            auditLogs as never,
+            undefined,
+            notifications as never,
+        );
+
+        const staffActor = {
+            userId: 2,
+            username: 'staff',
+            email: 'staff@julie.local',
+            fullname: 'Staff Member',
+            roles: [RoleCode.STAFF],
+            sessionId: 'sess-staff',
+            csrfToken: 'csrf-staff',
+        };
+
+        await expect(
+            service.issuePasswordResetForCustomer(1, staffActor, '127.0.0.1'),
+        ).rejects.toThrow(ForbiddenException);
+
+        const res = await service.issuePasswordResetForCustomer(5, staffActor, '127.0.0.1');
+        expect(res.email).toBe('customer1@julie.local');
+        expect(res.resetLink).toContain('/auth/reset-password?token=');
+        expect(auditLogs.record).toHaveBeenCalledWith(
+            expect.objectContaining({
+                action: 'STAFF_PASSWORD_RESET_ISSUED',
+                entityType: 'User',
+                entityId: 5,
             }),
         );
     });

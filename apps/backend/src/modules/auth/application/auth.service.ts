@@ -2,6 +2,7 @@ import {
     BadRequestException,
     ConflictException,
     Injectable,
+    Optional,
     UnauthorizedException,
 } from '@nestjs/common';
 import { createHash, randomBytes } from 'node:crypto';
@@ -11,6 +12,7 @@ import { AuthSessionDto, RoleCode } from '@webshop/contracts';
 import { PrismaService } from '../../../infrastructure/prisma/prisma.service';
 import { loadAppEnv } from '../../../config/env.config';
 import { AuditLogsService } from '../../audit-logs/audit-logs.module';
+import { AppSettingsService } from '../../app-settings/app-settings.module';
 import { NotificationsService } from '../../notifications/notifications.module';
 import { PasswordHasherService } from '../infrastructure/password-hasher.service';
 import { SessionService } from '../infrastructure/session.service';
@@ -37,7 +39,24 @@ export class AuthService {
         private readonly rateLimit: RateLimitService,
         private readonly auditLogs: AuditLogsService,
         private readonly notifications: NotificationsService,
+        @Optional() private readonly appSettings?: AppSettingsService,
     ) {}
+
+    private async buildCheckoutConfig() {
+        const env = loadAppEnv();
+        const cfg = this.appSettings
+            ? await this.appSettings.getRuntimeBusinessConfig()
+            : {
+                  domesticShippingFeeUsd: env.SHIPPING_FEE_VN_USD,
+                  internationalShippingFeeUsd: env.SHIPPING_FEE_INTL_USD,
+                  exchangeRateUsdToVnd: env.VNPAY_EXCHANGE_RATE_USD_TO_VND,
+              };
+        return {
+            exchangeRateUsdToVnd: cfg.exchangeRateUsdToVnd,
+            domesticShippingFeeUsd: cfg.domesticShippingFeeUsd.toFixed(2),
+            internationalShippingFeeUsd: cfg.internationalShippingFeeUsd.toFixed(2),
+        };
+    }
 
     async getSessionState(req: RequestWithAuth, res: Response): Promise<AuthSessionDto> {
         const env = loadAppEnv();
@@ -78,11 +97,7 @@ export class AuthService {
                 ),
                 mockEnabled: env.PAYMENT_MOCK_ENABLED,
             },
-            checkoutConfig: {
-                exchangeRateUsdToVnd: env.VNPAY_EXCHANGE_RATE_USD_TO_VND,
-                domesticShippingFeeUsd: env.SHIPPING_FEE_VN_USD.toFixed(2),
-                internationalShippingFeeUsd: env.SHIPPING_FEE_INTL_USD.toFixed(2),
-            },
+            checkoutConfig: await this.buildCheckoutConfig(),
         };
     }
 
@@ -246,11 +261,7 @@ export class AuthService {
                 ),
                 mockEnabled: env.PAYMENT_MOCK_ENABLED,
             },
-            checkoutConfig: {
-                exchangeRateUsdToVnd: env.VNPAY_EXCHANGE_RATE_USD_TO_VND,
-                domesticShippingFeeUsd: env.SHIPPING_FEE_VN_USD.toFixed(2),
-                internationalShippingFeeUsd: env.SHIPPING_FEE_INTL_USD.toFixed(2),
-            },
+            checkoutConfig: await this.buildCheckoutConfig(),
         };
     }
 

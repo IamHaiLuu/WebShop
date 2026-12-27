@@ -148,3 +148,17 @@ export class AdminOverrideOrderDto {
     @MaxLength(500)
     overrideReason: string;
 }
+
+export class UpdateOrderSupportNoteDto {
+    @ApiPropertyOptional({ example: 'GHN-8829104' })
+    @IsOptional()
+    @IsString()
+    @MaxLength(100)
+    trackingCode?: string | null;
+
+    @ApiPropertyOptional({ example: 'Khách hẹn giao giờ hành chính, gọi trước 15 phút.' })
+    @IsOptional()
+    @IsString()
+    @MaxLength(1000)
+    internalNote?: string | null;
+}

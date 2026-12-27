@@ -7,11 +7,13 @@ import { contactFormSchema } from '@webshop/contracts';
 import { z } from 'zod';
 import { PageHeaderBanner } from '../../../components/shared/PageHeaderBanner';
 import { catalogApi } from '../../../services/catalog.service';
+import { useSiteSettings } from '../../../hooks/use-shop-queries';
 import { ApiClientError } from '../../../lib/api-client';
 
 type ContactFormValues = z.infer<typeof contactFormSchema>;
 
 export default function ContactPage() {
+    const { data: settings } = useSiteSettings();
     const [statusMessage, setStatusMessage] = useState<{
         type: 'success' | 'danger';
         text: string;
@@ -42,32 +44,45 @@ export default function ContactPage() {
         }
     };
 
+    const supportEmail = settings?.supportEmail || 'email@example.com';
+    const hotline = settings?.hotline || '+84 347 424 675';
+    const pageTitle = settings?.contactPageTitle || 'Liên hệ';
+    const directTitle = settings?.contactDirectTitle || 'LIÊN HỆ TRỰC TIẾP';
+    const visitTitle = settings?.contactVisitTitle || 'THĂM QUAN TRƯỜNG CỦA CHÚNG TÔI';
+    const visitLine1 = settings?.contactVisitLine1 || 'Học viện Công nghệ Bưu chính Viễn thông,';
+    const visitLine2 =
+        settings?.contactVisitLine2 ||
+        'Km 10 Đường Nguyễn Trãi, Phường Mỗ Lao, Quận Hà Đông, Hà Nội';
+    const workTitle = settings?.contactWorkTitle || 'LÀM VIỆC VỚI CHÚNG TÔI';
+    const workSubtitle = settings?.contactWorkSubtitle || 'Gửi email cho chúng tôi:';
+    const formHeading = settings?.contactFormHeading || 'Liên hệ với chúng tôi';
+
     return (
         <>
-            <PageHeaderBanner title="Liên hệ" breadcrumbCurrent="Contact" />
+            <PageHeaderBanner title={pageTitle} breadcrumbCurrent="Contact" />
 
             <section className="contact-info-area">
                 <div className="container">
                     <div className="row">
                         <div className="col-md-6 col-lg-4">
                             <div className="contact-info-item">
-                                <h4>LIÊN HỆ TRỰC TIẾP</h4>
-                                <p>email@example.com</p>
-                                <p>+84 347 424 675</p>
+                                <h4>{directTitle}</h4>
+                                <p>{supportEmail}</p>
+                                <p>{hotline}</p>
                             </div>
                         </div>
                         <div className="col-md-6 col-lg-4">
                             <div className="contact-info-item">
-                                <h4>THĂM QUAN TRƯỜNG CỦA CHÚNG TÔI</h4>
-                                <p>Học viện Công nghệ Bưu chính Viễn thông,</p>
-                                <p>Km 10 Đường Nguyễn Trãi, Phường Mỗ Lao, Quận Hà Đông, Hà Nội</p>
+                                <h4>{visitTitle}</h4>
+                                <p>{visitLine1}</p>
+                                <p>{visitLine2}</p>
                             </div>
                         </div>
                         <div className="col-md-6 offset-md-3 col-lg-4 offset-lg-0">
                             <div className="contact-info-item">
-                                <h4>LÀM VIỆC VỚI CHÚNG TÔI</h4>
-                                <p>Gửi email cho chúng tôi:</p>
-                                <p>email@example.com</p>
+                                <h4>{workTitle}</h4>
+                                <p>{workSubtitle}</p>
+                                <p>{supportEmail}</p>
                             </div>
                         </div>
                     </div>
@@ -79,7 +94,7 @@ export default function ContactPage() {
                     <div className="row">
                         <div className="col-12">
                             <div className="section-title">
-                                <h2>Liên hệ với chúng tôi</h2>
+                                <h2>{formHeading}</h2>
                             </div>
                         </div>
                         <div className="col-lg-12">

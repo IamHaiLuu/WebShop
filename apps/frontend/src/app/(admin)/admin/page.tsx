@@ -151,15 +151,24 @@ export default function AdminDashboardPage() {
                                 </button>
                             )}
                             {isAdmin && (
-                                <button
-                                    type="button"
-                                    className="btn btn-sm btn-outline-danger"
-                                    disabled={clearCacheMutation.isPending}
-                                    onClick={() => clearCacheMutation.mutate()}
-                                >
-                                    <i className="fas fa-broom mr-1"></i>
-                                    Xóa Cache Redis
-                                </button>
+                                <>
+                                    <Link
+                                        href="/admin/settings"
+                                        className="btn btn-sm btn-outline-secondary mr-2"
+                                    >
+                                        <i className="fas fa-cog mr-1"></i>
+                                        Cấu hình App
+                                    </Link>
+                                    <button
+                                        type="button"
+                                        className="btn btn-sm btn-outline-danger"
+                                        disabled={clearCacheMutation.isPending}
+                                        onClick={() => clearCacheMutation.mutate()}
+                                    >
+                                        <i className="fas fa-broom mr-1"></i>
+                                        Xóa Cache Redis
+                                    </button>
+                                </>
                             )}
                         </div>
                     </div>
@@ -347,13 +356,14 @@ export default function AdminDashboardPage() {
                                 <div className="d-flex justify-content-between align-items-center">
                                     <div>
                                         <div className="text-muted font-12">
-                                            Liên hệ &amp; Đăng ký nhận tin
+                                            Liên hệ CSKH &amp; Nhận tin
                                         </div>
                                         <h5 className="mb-1 mt-1 text-info">
-                                            {summary?.contactMessageCount ?? 0} tin nhắn
+                                            {summary?.openContactCount ?? 0} chưa xử lý
                                         </h5>
                                         <div className="font-12 text-muted">
-                                            Newsletter đang bật:{' '}
+                                            Tổng: {summary?.contactMessageCount ?? 0} tin ·
+                                            Newsletter:{' '}
                                             <strong>
                                                 {summary?.newsletterSubscriberCount ?? 0}
                                             </strong>

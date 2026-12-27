@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useMemo, useState } from 'react';
+import Link from 'next/link';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { CategoryDto } from '@webshop/contracts';
 import { matchesIgnoringAccents } from '@webshop/shared-utils';
@@ -302,6 +303,7 @@ export default function AdminCategoriesPage() {
                                                 <tr>
                                                     <th>Id</th>
                                                     <th>Name</th>
+                                                    <th>Products</th>
                                                     <th>Note</th>
                                                     <th>Description</th>
                                                     <th>#</th>
@@ -310,7 +312,7 @@ export default function AdminCategoriesPage() {
                                             <tbody>
                                                 {isLoading ? (
                                                     <tr>
-                                                        <td colSpan={5} className="text-center">
+                                                        <td colSpan={6} className="text-center">
                                                             Loading categories...
                                                         </td>
                                                     </tr>
@@ -320,8 +322,16 @@ export default function AdminCategoriesPage() {
                                                             <td className="align-center">
                                                                 {item.id}
                                                             </td>
-                                                            <td className="align-center">
+                                                            <td className="align-center font-weight-bold">
                                                                 {item.name}
+                                                            </td>
+                                                            <td className="align-center">
+                                                                <Link
+                                                                    href={`/admin/products?categoryId=${encodeURIComponent(item.id)}`}
+                                                                    className="badge badge-info p-2"
+                                                                >
+                                                                    {item.productCount ?? 0} SP
+                                                                </Link>
                                                             </td>
                                                             <td className="align-center">
                                                                 {item.note}

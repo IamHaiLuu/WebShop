@@ -317,6 +317,8 @@ export interface OrderDto {
     exchangeRateUsdToVnd?: number;
     totalAmountVnd?: string | null;
     vnpayTransactionId: string | null;
+    trackingCode?: string | null;
+    internalNote?: string | null;
     reservationExpiresAt?: string | null;
     cancelReason?: OrderCancelReason | null;
     canContinuePayment?: boolean;
@@ -414,15 +416,127 @@ export interface AuditLogDto {
     createdAt: string;
 }
 
+export enum ContactTicketStatus {
+    NEW = 'NEW',
+    IN_PROGRESS = 'IN_PROGRESS',
+    RESOLVED = 'RESOLVED',
+}
+
 export interface AdminContactMessageDto {
     id: string;
     name: string;
     email: string;
     phone: string;
     message: string;
+    status: ContactTicketStatus;
+    staffNote: string | null;
+    handledByUserId: number | null;
+    handledAt: string | null;
     ipAddress: string | null;
     createdAt: string;
 }
+
+export interface UpdateContactTicketPayload {
+    status: ContactTicketStatus;
+    staffNote?: string | null;
+}
+
+export interface OrderSupportNotePayload {
+    trackingCode?: string | null;
+    internalNote?: string | null;
+}
+
+export interface CustomerSupportSummaryDto {
+    user: UserDto;
+    stats: {
+        totalOrders: number;
+        paidOrders: number;
+        refundPendingOrders: number;
+        cancelledOrders: number;
+        totalSpentUsd: string;
+        cartItemCount: number;
+        cartSubtotalUsd: string;
+        wishlistCount: number;
+    };
+    recentOrders: Array<{
+        id: number;
+        orderCode: string;
+        orderStatus: OrderStatus;
+        paymentStatus: PaymentStatus;
+        totalAmount: string;
+        trackingCode: string | null;
+        createdAt: string;
+    }>;
+    currentCartItems: Array<{
+        productId: number;
+        productName: string;
+        quantity: number;
+        unitPrice: string;
+        livePrice: string;
+        liveStock: number;
+        available: boolean;
+    }>;
+    recentContacts: AdminContactMessageDto[];
+}
+
+export interface SiteHeroSlideDto {
+    id: string;
+    bgWebp: string;
+    bgFallback: string;
+    subTitle: string;
+    title: string;
+    offer: string;
+    desc: string;
+    ctaText: string;
+    ctaHref: string;
+}
+
+export interface SiteAboutStatDto {
+    value: string;
+    label: string;
+}
+
+export interface SiteSettingsDto {
+    storeName: string;
+    siteTitle: string;
+    logoUrl: string;
+    brandAccentColor: string;
+    hotline: string;
+    supportEmail: string;
+    storeAddress: string;
+    workingHours: string;
+    copyrightText: string;
+    announcementEnabled: boolean;
+    announcementText: string;
+    announcementLink: string;
+    maintenanceMode: boolean;
+    maintenanceMessage: string;
+    domesticShippingFeeUsd: string;
+    internationalShippingFeeUsd: string;
+    exchangeRateUsdToVnd: number;
+    orderReservationTtlMinutes: number;
+    lowStockThreshold: number;
+    checkoutNotice: string;
+    heroSlides: SiteHeroSlideDto[];
+    aboutPageTitle: string;
+    aboutHeading: string;
+    aboutParagraph1: string;
+    aboutParagraph2: string;
+    aboutParagraph3: string;
+    aboutImageUrl: string;
+    aboutStats: SiteAboutStatDto[];
+    contactPageTitle: string;
+    contactDirectTitle: string;
+    contactVisitTitle: string;
+    contactVisitLine1: string;
+    contactVisitLine2: string;
+    contactWorkTitle: string;
+    contactWorkSubtitle: string;
+    contactFormHeading: string;
+    updatedAt: string | null;
+}
+
+export type UpdateSiteSettingsPayload = Partial<Omit<SiteSettingsDto, 'updatedAt'>>;
 
 export interface AdminNewsletterSubscriberDto {
     id: string;
@@ -476,7 +590,9 @@ export interface DashboardSummaryDto {
     lockedCustomerCount: number;
     deletedCustomerCount: number;
     contactMessageCount: number;
+    openContactCount?: number;
     newsletterSubscriberCount: number;
+    lowStockThreshold?: number;
     orderStatusBreakdown: Array<{ status: OrderStatus; count: number }>;
     paymentStatusBreakdown: Array<{ status: PaymentStatus; count: number; amountUsd: number }>;
     topProducts: Array<{

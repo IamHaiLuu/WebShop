@@ -10,6 +10,7 @@ import { ApiClientError } from '../lib/api-client';
 
 export const QUERY_KEYS = {
     session: ['auth', 'session'] as const,
+    siteSettings: ['site', 'settings'] as const,
     categories: ['catalog', 'categories'] as const,
     cart: ['shopping', 'cart'] as const,
     wishlist: ['shopping', 'wishlist'] as const,
@@ -27,7 +28,18 @@ export const QUERY_KEYS = {
     adminContacts: ['admin', 'contacts'] as const,
     adminSubscribers: ['admin', 'subscribers'] as const,
     adminDeletedCategories: ['admin', 'deleted-categories'] as const,
+    adminSiteSettings: ['admin', 'site-settings'] as const,
+    adminCustomerSupport: ['admin', 'customer-support'] as const,
 };
+
+export function useSiteSettings() {
+    return useQuery({
+        queryKey: QUERY_KEYS.siteSettings,
+        queryFn: () => catalogApi.getPublicSiteSettings(),
+        staleTime: 60_000,
+        retry: 0,
+    });
+}
 
 export function useAuthSession() {
     return useQuery({

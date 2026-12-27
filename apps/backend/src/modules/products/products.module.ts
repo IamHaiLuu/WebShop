@@ -7,6 +7,7 @@ import {
     Injectable,
     Module,
     NotFoundException,
+    Optional,
     Param,
     ParseIntPipe,
     Patch,
@@ -43,6 +44,7 @@ import {
     Roles,
 } from '../../common/decorators/auth.decorators';
 import { AuditLogsService } from '../audit-logs/audit-logs.module';
+import { AppSettingsService } from '../app-settings/app-settings.module';
 import { toProductDto } from './product.mapper';
 
 export class CreateProductDto {
@@ -132,6 +134,7 @@ export class ProductsService {
         private readonly prisma: PrismaService,
         private readonly redis: RedisService,
         private readonly auditLogs: AuditLogsService,
+        @Optional() private readonly appSettings?: AppSettingsService,
     ) {}
 
     async invalidateProductCaches(productId?: number): Promise<void> {
@@ -517,6 +520,9 @@ export class ProductsService {
                 ? Number(rawKeyword)
                 : null;
 
+        const lowThreshold = this.appSettings
+            ? (await this.appSettings.getRuntimeBusinessConfig()).lowStockThreshold
+            : 5;
         const where: Prisma.ProductWhereInput = {
             ...(stockStatus === 'deleted'
                 ? { deletedAt: { not: null } }
@@ -525,7 +531,7 @@ export class ProductsService {
                   : stockStatus === 'out'
                     ? { deletedAt: null, quantity: { lte: 0 } }
                     : stockStatus === 'low'
-                      ? { deletedAt: null, quantity: { gt: 0, lte: 5 } }
+                      ? { deletedAt: null, quantity: { gt: 0, lte: lowThreshold } }
                       : { deletedAt: null }),
             ...(categoryId ? { categoryId } : {}),
             ...(normalizedKeyword

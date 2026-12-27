@@ -4,6 +4,7 @@ import React, { useId, useState } from 'react';
 import Link from 'next/link';
 import { newsletterSubscribeSchema } from '@webshop/contracts';
 import { catalogApi } from '../../services/catalog.service';
+import { useSiteSettings } from '../../hooks/use-shop-queries';
 import { ApiClientError } from '../../lib/api-client';
 import { useToastStore } from '../../stores/toast.store';
 
@@ -12,6 +13,16 @@ export function StorefrontFooter() {
     const [newsletterEmail, setNewsletterEmail] = useState('');
     const [isSubmitting, setIsSubmitting] = useState(false);
     const showToast = useToastStore((s) => s.showToast);
+    const { data: siteSettings } = useSiteSettings();
+
+    const logoSrc = siteSettings?.logoUrl?.trim() || '/assets/img/logo.png';
+    const storeName = siteSettings?.storeName?.trim() || 'Julie';
+    const storeAddress =
+        siteSettings?.storeAddress?.trim() ||
+        'Km 10 Nguyen Trai Street, Mo Lao Ward, Ha Dong District, Ha Noi';
+    const supportEmail = siteSettings?.supportEmail?.trim() || 'email@example.com';
+    const hotline = siteSettings?.hotline?.trim() || '';
+    const copyrightText = siteSettings?.copyrightText?.trim() || '';
 
     const handleSubscribe = async (e: React.FormEvent<HTMLFormElement>) => {
         e.preventDefault();
@@ -55,23 +66,28 @@ export function StorefrontFooter() {
                                         <Link href="/">
                                             <img
                                                 className="logo-main"
-                                                src="/assets/img/logo.png"
-                                                alt="Logo"
+                                                src={logoSrc}
+                                                alt={storeName}
                                                 loading="lazy"
                                             />
                                         </Link>
                                     </div>
                                     <ul>
                                         <li>
-                                            <i className="zmdi zmdi-pin"></i> Km 10 Nguyen Trai
-                                            Street, Mo Lao Ward, Ha Dong District, Ha Noi
+                                            <i className="zmdi zmdi-pin"></i> {storeAddress}
                                         </li>
                                         <li>
                                             <i className="zmdi zmdi-email"></i>{' '}
-                                            <a href="mailto:luudh.b22cn513@stu.ptit.edu.vn">
-                                                email@example.com
-                                            </a>
+                                            <a href={`mailto:${supportEmail}`}>{supportEmail}</a>
                                         </li>
+                                        {hotline && (
+                                            <li>
+                                                <i className="zmdi zmdi-phone"></i>{' '}
+                                                <a href={`tel:${hotline.replace(/\s+/g, '')}`}>
+                                                    {hotline}
+                                                </a>
+                                            </li>
+                                        )}
                                     </ul>
                                 </div>
                             </div>
@@ -176,8 +192,15 @@ export function StorefrontFooter() {
                     <div className="row">
                         <div className="col-12">
                             <p className="copyright">
-                                © 2025, Julie. Made with <i className="fa fa-heart icon-heart"></i>{' '}
-                                by <Link href="/about">Dương Hải Liu</Link>
+                                {copyrightText ? (
+                                    copyrightText
+                                ) : (
+                                    <>
+                                        © 2025, Julie. Made with{' '}
+                                        <i className="fa fa-heart icon-heart"></i> by{' '}
+                                        <Link href="/about">Dương Hải Liu</Link>
+                                    </>
+                                )}
                             </p>
                         </div>
                     </div>

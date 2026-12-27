@@ -86,5 +86,9 @@ export interface OrdersRepository {
         input: AdminOrderOverrideInput,
         actorUserId: number,
     ): Promise<AdminOrderOverrideResult>;
+    updateSupportNote(
+        orderId: number,
+        input: { trackingCode?: string | null; internalNote?: string | null },
+    ): Promise<OrderDto>;
     getValidContinuationContext(orderId: number): Promise<PendingOrderContinuationContext>;
 }

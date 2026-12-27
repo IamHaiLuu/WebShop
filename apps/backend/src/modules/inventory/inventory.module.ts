@@ -52,6 +52,7 @@ import {
 import { PrismaService } from '../../infrastructure/prisma/prisma.service';
 import { RedisService } from '../../infrastructure/redis/redis.service';
 import { AuditLogsService } from '../audit-logs/audit-logs.module';
+import { AppSettingsService } from '../app-settings/app-settings.module';
 import { toProductDto } from '../products/product.mapper';
 import { ProductsModule, ProductsService } from '../products/products.module';
 
@@ -98,6 +99,7 @@ export class InventoryService {
         private readonly productsService: ProductsService,
         @Optional() private readonly redis?: RedisService,
         @Optional() private readonly auditLogs?: AuditLogsService,
+        @Optional() private readonly appSettings?: AppSettingsService,
     ) {}
 
     /**
@@ -293,6 +295,9 @@ export class InventoryService {
 
     async getSummary(): Promise<InventorySummaryDto> {
         const now = new Date();
+        const lowThreshold = this.appSettings
+            ? (await this.appSettings.getRuntimeBusinessConfig()).lowStockThreshold
+            : 5;
         const [
             activeAgg,
             lowStockCount,
@@ -307,7 +312,7 @@ export class InventoryService {
                 _sum: { quantity: true },
             }),
             this.prisma.product.count({
-                where: { deletedAt: null, available: true, quantity: { gt: 0, lte: 5 } },
+                where: { deletedAt: null, available: true, quantity: { gt: 0, lte: lowThreshold } },
             }),
             this.prisma.product.count({
                 where: { deletedAt: null, quantity: { lte: 0 } },

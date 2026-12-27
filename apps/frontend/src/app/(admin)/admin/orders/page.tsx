@@ -7,6 +7,7 @@ import {
     AdminOrderOverridePayload,
     OrderDto,
     OrderStatus,
+    OrderSupportNotePayload,
     PaymentStatus,
     RoleCode,
 } from '@webshop/contracts';
@@ -268,6 +269,29 @@ function AdminOrdersContent() {
         },
     });
 
+    const supportNoteMutation = useMutation({
+        mutationFn: ({ orderId, payload }: { orderId: number; payload: OrderSupportNotePayload }) =>
+            adminApi.updateOrderSupportNote(orderId, payload),
+        onSuccess: (updatedOrder) => {
+            queryClient.setQueryData(
+                [...QUERY_KEYS.adminOrders, 'detail', updatedOrder.id],
+                updatedOrder,
+            );
+            void queryClient.invalidateQueries({ queryKey: QUERY_KEYS.adminOrders });
+            void queryClient.invalidateQueries({ queryKey: QUERY_KEYS.adminAuditLogs });
+            showToast(
+                'success',
+                `Đã lưu ghi chú vận hành / mã vận đơn cho ${updatedOrder.orderCode}.`,
+            );
+        },
+        onError: (err: unknown) => {
+            showToast(
+                'error',
+                err instanceof ApiClientError ? err.message : 'Không thể lưu ghi chú đơn hàng.',
+            );
+        },
+    });
+
     const handleInspectOrder = (order: OrderDto) => {
         setSelectedOrderId(order.id);
         setActiveTab('edit');
@@ -383,11 +407,15 @@ function AdminOrdersContent() {
                             isTransitionPending={transitionMutation.isPending}
                             isRefundPendingAction={refundMutation.isPending}
                             isOverridePending={adminOverrideMutation.isPending}
+                            isSupportNotePending={supportNoteMutation.isPending}
                             onSwitchToList={() => setActiveTab('list')}
                             onRequestStatusTransition={requestStatusTransition}
                             onOpenRefundDialog={(order) => setPendingRefundOrder(order)}
                             onSubmitAdminOverride={(orderId, payload) =>
                                 adminOverrideMutation.mutate({ orderId, payload })
+                            }
+                            onSubmitSupportNote={(orderId, payload) =>
+                                supportNoteMutation.mutate({ orderId, payload })
                             }
                         />
                     ) : (

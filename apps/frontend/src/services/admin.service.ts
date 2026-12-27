@@ -5,17 +5,23 @@ import {
     AdminOrderOverridePayload,
     AuditLogDto,
     CategoryDto,
+    ContactTicketStatus,
+    CustomerSupportSummaryDto,
     DashboardSummaryDto,
     InventorySummaryDto,
     InventoryTransactionDto,
     InventoryTxType,
     OrderDto,
     OrderStatus,
+    OrderSupportNotePayload,
     PaginatedData,
     PaymentStatus,
     ProductDto,
     RoleCode,
     RoleDto,
+    SiteSettingsDto,
+    UpdateContactTicketPayload,
+    UpdateSiteSettingsPayload,
     UserAuthorityEntryDto,
     UserDto,
 } from '@webshop/contracts';
@@ -93,6 +99,21 @@ export const adminApi = {
             method: 'POST',
         }),
 
+    getCustomerSupportSummary: (userId: number) =>
+        apiFetch<CustomerSupportSummaryDto>(`/users/${userId}/support-summary`, {
+            cache: 'no-store',
+        }),
+
+    sendCustomerPasswordReset: (userId: number) =>
+        apiFetch<{
+            email: string;
+            resetLink: string;
+            expiresAt: string;
+            deliveryMode: 'smtp' | 'console';
+        }>(`/users/${userId}/send-password-reset`, {
+            method: 'POST',
+        }),
+
     getRoles: () => apiFetch<RoleDto[]>('/roles'),
 
     getAuthorities: () =>
@@ -151,6 +172,12 @@ export const adminApi = {
 
     adminOverrideOrder: (orderId: number, payload: AdminOrderOverridePayload) =>
         apiFetch<OrderDto>(`/orders/${orderId}/admin-override`, {
+            method: 'PATCH',
+            body: payload,
+        }),
+
+    updateOrderSupportNote: (orderId: number, payload: OrderSupportNotePayload) =>
+        apiFetch<OrderDto>(`/orders/${orderId}/support-note`, {
             method: 'PATCH',
             body: payload,
         }),
@@ -255,16 +282,43 @@ export const adminApi = {
         });
     },
 
-    getContactMessages: (params: { page?: number; limit?: number; search?: string } = {}) => {
+    getContactMessages: (
+        params: {
+            page?: number;
+            limit?: number;
+            search?: string;
+            status?: 'all' | ContactTicketStatus;
+        } = {},
+    ) => {
         const qs = new URLSearchParams();
         qs.set('page', String(params.page ?? 1));
         qs.set('limit', String(params.limit ?? 15));
         if (params.search && params.search.trim()) qs.set('search', params.search.trim());
+        if (params.status && params.status !== 'all') qs.set('status', params.status);
         return apiFetch<PaginatedData<AdminContactMessageDto>>(
             `/notifications/contacts?${qs.toString()}`,
             { cache: 'no-store' },
         );
     },
+
+    updateContactTicket: (id: string, payload: UpdateContactTicketPayload) =>
+        apiFetch<AdminContactMessageDto>(`/notifications/contacts/${encodeURIComponent(id)}`, {
+            method: 'PATCH',
+            body: payload,
+        }),
+
+    getSiteSettings: () => apiFetch<SiteSettingsDto>('/settings/admin', { cache: 'no-store' }),
+
+    updateSiteSettings: (payload: UpdateSiteSettingsPayload) =>
+        apiFetch<SiteSettingsDto>('/settings/admin', {
+            method: 'PATCH',
+            body: payload,
+        }),
+
+    resetSiteSettings: () =>
+        apiFetch<SiteSettingsDto>('/settings/admin/reset', {
+            method: 'POST',
+        }),
 
     deleteContactMessage: (id: string) =>
         apiFetch<{ deleted: boolean }>(`/notifications/contacts/${encodeURIComponent(id)}`, {

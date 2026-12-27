@@ -4,11 +4,14 @@ import {
     PaginatedData,
     ProductDetailDto,
     ProductDto,
+    SiteSettingsDto,
 } from '@webshop/contracts';
 import { apiFetch, type ApiFetchOptions } from '../lib/api-client';
 
 export const catalogApi = {
     getCategories: () => apiFetch<CategoryDto[]>('/categories'),
+
+    getPublicSiteSettings: () => apiFetch<SiteSettingsDto>('/settings/public'),
 
     createCategory: (payload: { id?: string; name: string; note?: string; description?: string }) =>
         apiFetch<CategoryDto>('/categories', {

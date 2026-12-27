@@ -4,9 +4,11 @@ import React from 'react';
 import Link from 'next/link';
 import { formatUsdPrice, formatVndAmount } from '@webshop/shared-utils';
 import { handleProductImageError, resolveBackendThumbnailUrl } from '../../../../lib/media-url';
+import { useSiteSettings } from '../../../../hooks/use-shop-queries';
 import { useCheckoutController } from '../../../../features/checkout/useCheckoutController';
 
 export default function CheckoutPage() {
+    const { data: siteSettings } = useSiteSettings();
     const {
         session,
         sessionLoading,
@@ -61,6 +63,12 @@ export default function CheckoutPage() {
                                     }}
                                 >
                                     <h4 className="title">Shipping address</h4>
+
+                                    {siteSettings?.checkoutNotice && (
+                                        <div className="alert alert-info mb-3" role="note">
+                                            {siteSettings.checkoutNotice}
+                                        </div>
+                                    )}
 
                                     {priceChangedNotice && (
                                         <div className="alert alert-warning mb-3" role="status">

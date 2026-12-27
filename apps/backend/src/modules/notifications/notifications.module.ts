@@ -16,12 +16,21 @@ import {
     Req,
 } from '@nestjs/common';
 import { ApiOperation, ApiTags } from '@nestjs/swagger';
-import { IsBoolean, IsEmail, IsOptional, IsString, MaxLength, MinLength } from 'class-validator';
+import {
+    IsBoolean,
+    IsEmail,
+    IsEnum,
+    IsOptional,
+    IsString,
+    MaxLength,
+    MinLength,
+} from 'class-validator';
 import * as nodemailer from 'nodemailer';
 import { Prisma } from '@prisma/client';
 import {
     AdminContactMessageDto,
     AdminNewsletterSubscriberDto,
+    ContactTicketStatus,
     PaginatedData,
     RoleCode,
 } from '@webshop/contracts';
@@ -67,6 +76,16 @@ export class NewsletterSubscribeDto {
 export class UpdateSubscriberStatusDto {
     @IsBoolean()
     isActive: boolean;
+}
+
+export class UpdateContactTicketDto {
+    @IsEnum(ContactTicketStatus)
+    status: ContactTicketStatus;
+
+    @IsOptional()
+    @IsString()
+    @MaxLength(1000)
+    staffNote?: string | null;
 }
 
 @Injectable()
@@ -220,6 +239,7 @@ export class NotificationsService {
         page?: number;
         limit?: number;
         search?: string;
+        status?: 'all' | ContactTicketStatus;
     }): Promise<PaginatedData<AdminContactMessageDto>> {
         const page = Math.max(1, Number.isFinite(params.page) ? Number(params.page) : 1);
         const limit = Math.min(
@@ -228,17 +248,22 @@ export class NotificationsService {
         );
         const skip = (page - 1) * limit;
         const rawSearch = params.search?.trim() || undefined;
+        const status = params.status ?? 'all';
 
-        const where: Prisma.ContactMessageWhereInput = rawSearch
-            ? {
-                  OR: [
-                      { name: { contains: rawSearch, mode: 'insensitive' } },
-                      { email: { contains: rawSearch, mode: 'insensitive' } },
-                      { phone: { contains: rawSearch, mode: 'insensitive' } },
-                      { message: { contains: rawSearch, mode: 'insensitive' } },
-                  ],
-              }
-            : {};
+        const where: Prisma.ContactMessageWhereInput = {
+            ...(status !== 'all' ? { status } : {}),
+            ...(rawSearch
+                ? {
+                      OR: [
+                          { name: { contains: rawSearch, mode: 'insensitive' } },
+                          { email: { contains: rawSearch, mode: 'insensitive' } },
+                          { phone: { contains: rawSearch, mode: 'insensitive' } },
+                          { message: { contains: rawSearch, mode: 'insensitive' } },
+                          { staffNote: { contains: rawSearch, mode: 'insensitive' } },
+                      ],
+                  }
+                : {}),
+        };
 
         const [totalItems, rows] = await Promise.all([
             this.prisma.contactMessage.count({ where }),
@@ -257,6 +282,10 @@ export class NotificationsService {
                 email: r.email,
                 phone: r.phone,
                 message: r.message,
+                status: (r.status as ContactTicketStatus) ?? ContactTicketStatus.NEW,
+                staffNote: r.staffNote ?? null,
+                handledByUserId: r.handledByUserId ?? null,
+                handledAt: r.handledAt ? r.handledAt.toISOString() : null,
                 ipAddress: r.ipAddress,
                 createdAt: r.createdAt.toISOString(),
             })),
@@ -264,6 +293,59 @@ export class NotificationsService {
             limit,
             totalItems,
             totalPages: Math.max(1, Math.ceil(totalItems / limit)),
+        };
+    }
+
+    async updateContactTicket(
+        id: string,
+        dto: UpdateContactTicketDto,
+        actor: AuthenticatedSessionUser,
+        ipAddress?: string,
+    ): Promise<AdminContactMessageDto> {
+        const existing = await this.prisma.contactMessage.findUnique({ where: { id } });
+        if (!existing) {
+            throw new NotFoundException('Không tìm thấy yêu cầu liên hệ.');
+        }
+
+        const updated = await this.prisma.contactMessage.update({
+            where: { id },
+            data: {
+                status: dto.status,
+                ...(dto.staffNote !== undefined
+                    ? { staffNote: dto.staffNote?.trim() || null }
+                    : {}),
+                handledByUserId: actor.userId,
+                handledAt: new Date(),
+            },
+        });
+
+        await this.redis?.invalidateByPrefix('cache:dashboard:');
+        await this.auditLogs.record({
+            actorUserId: actor.userId,
+            action: 'CONTACT_TICKET_UPDATED',
+            entityType: 'ContactMessage',
+            entityId: id,
+            metadata: {
+                email: updated.email,
+                beforeStatus: existing.status,
+                afterStatus: updated.status,
+                hasStaffNote: Boolean(updated.staffNote),
+            },
+            ipAddress,
+        });
+
+        return {
+            id: updated.id,
+            name: updated.name,
+            email: updated.email,
+            phone: updated.phone,
+            message: updated.message,
+            status: updated.status as ContactTicketStatus,
+            staffNote: updated.staffNote ?? null,
+            handledByUserId: updated.handledByUserId ?? null,
+            handledAt: updated.handledAt ? updated.handledAt.toISOString() : null,
+            ipAddress: updated.ipAddress,
+            createdAt: updated.createdAt.toISOString(),
         };
     }
 
@@ -400,12 +482,32 @@ export class NotificationsController {
         @Query('page') page?: string,
         @Query('limit') limit?: string,
         @Query('search') search?: string,
+        @Query('status') status?: string,
     ) {
+        const validStatus =
+            status && Object.values(ContactTicketStatus).includes(status as ContactTicketStatus)
+                ? (status as ContactTicketStatus)
+                : 'all';
         return this.notificationsService.listContactMessages({
             page: page ? Number(page) : 1,
             limit: limit ? Number(limit) : 15,
             search,
+            status: validStatus,
         });
+    }
+
+    @Roles(RoleCode.ADMIN, RoleCode.STAFF)
+    @Patch('contacts/:id')
+    @ApiOperation({
+        summary: 'Update customer contact inquiry status & internal support note (Admin & Staff)',
+    })
+    async updateContact(
+        @Param('id') id: string,
+        @Body() dto: UpdateContactTicketDto,
+        @CurrentUser() actor: AuthenticatedSessionUser,
+        @Req() req: RequestWithAuth,
+    ) {
+        return this.notificationsService.updateContactTicket(id, dto, actor, req.ip);
     }
 
     @Roles(RoleCode.ADMIN)

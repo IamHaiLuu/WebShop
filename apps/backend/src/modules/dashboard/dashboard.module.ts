@@ -5,6 +5,7 @@ import {
     HttpStatus,
     Injectable,
     Module,
+    Optional,
     Post,
     Query,
     Req,
@@ -22,10 +23,10 @@ import {
     Roles,
 } from '../../common/decorators/auth.decorators';
 import { AuditLogsService } from '../audit-logs/audit-logs.module';
+import { AppSettingsService } from '../app-settings/app-settings.module';
 import { toUserDto } from '../users/user.mapper';
 
 const DASHBOARD_CACHE_TTL = 60; // 1 minute
-const LOW_STOCK_THRESHOLD = 5;
 
 const MONTH_SHORT = [
     'Jan',
@@ -91,6 +92,16 @@ function summarizeAuditAction(
             return `${who} đã thu hồi toàn bộ phiên đăng nhập của tài khoản${ref}.`;
         case 'ADMIN_CACHE_CLEARED':
             return `${who} đã xóa làm mới bộ nhớ đệm hệ thống.`;
+        case 'ADMIN_SITE_SETTINGS_UPDATED':
+            return `${who} đã cập nhật cấu hình cửa hàng & giao diện không cần code.`;
+        case 'ADMIN_SITE_SETTINGS_RESET':
+            return `${who} đã khôi phục cấu hình ứng dụng về mặc định.`;
+        case 'ORDER_SUPPORT_NOTE_UPDATED':
+            return `${who} cập nhật ghi chú vận hành / mã vận đơn cho đơn hàng${ref}.`;
+        case 'CONTACT_TICKET_UPDATED':
+            return `${who} cập nhật trạng thái xử lý yêu cầu liên hệ${ref}.`;
+        case 'STAFF_PASSWORD_RESET_ISSUED':
+            return `${who} đã cấp liên kết đặt lại mật khẩu hỗ trợ khách hàng${ref}.`;
         case 'ROLE_GRANTED':
         case 'ROLE_REVOKED':
             return `${who} đã thay đổi phân quyền hệ thống (${ref.trim()}).`;
@@ -111,13 +122,19 @@ export class DashboardService {
         private readonly prisma: PrismaService,
         private readonly redis: RedisService,
         private readonly auditLogs: AuditLogsService,
+        @Optional() private readonly appSettings?: AppSettingsService,
     ) {}
 
     async clearSystemCaches(
         actor: AuthenticatedSessionUser,
         ipAddress?: string,
     ): Promise<{ clearedPrefixes: string[]; clearedAt: string }> {
-        const prefixes = ['cache:dashboard:', 'cache:products:', 'cache:categories:'];
+        const prefixes = [
+            'cache:dashboard:',
+            'cache:products:',
+            'cache:categories:',
+            'cache:settings:',
+        ];
         await Promise.all(prefixes.map((p) => this.redis.invalidateByPrefix(p)));
 
         await this.auditLogs.record({
@@ -143,6 +160,11 @@ export class DashboardService {
             return cached;
         }
 
+        const runtimeCfg = this.appSettings
+            ? await this.appSettings.getRuntimeBusinessConfig()
+            : { lowStockThreshold: 5 };
+        const lowStockThreshold = runtimeCfg.lowStockThreshold;
+
         const now = new Date();
         const periodStart = new Date(now.getTime() - (periodDays - 1) * 24 * 3600 * 1000);
         periodStart.setUTCHours(0, 0, 0, 0);
@@ -164,6 +186,7 @@ export class DashboardService {
             lockedCustomerCount,
             deletedCustomerCount,
             contactMessageCount,
+            openContactCount,
             newsletterSubscriberCount,
             latestUser,
             recentAudits,
@@ -212,7 +235,7 @@ export class DashboardService {
                 where: {
                     deletedAt: null,
                     available: true,
-                    quantity: { gt: 0, lte: LOW_STOCK_THRESHOLD },
+                    quantity: { gt: 0, lte: lowStockThreshold },
                 },
             }),
             this.prisma.product.count({
@@ -231,6 +254,7 @@ export class DashboardService {
                 where: { deletedAt: { not: null } },
             }),
             this.prisma.contactMessage.count(),
+            this.prisma.contactMessage.count({ where: { status: { not: 'RESOLVED' } } }),
             this.prisma.newsletterSubscriber.count({ where: { isActive: true } }),
             this.prisma.user.findFirst({
                 where: { deletedAt: null },
@@ -285,7 +309,7 @@ export class DashboardService {
             this.prisma.product.findMany({
                 where: {
                     deletedAt: null,
-                    OR: [{ quantity: { lte: LOW_STOCK_THRESHOLD } }, { available: false }],
+                    OR: [{ quantity: { lte: lowStockThreshold } }, { available: false }],
                 },
                 orderBy: [{ quantity: 'asc' }, { id: 'asc' }],
                 take: 8,
@@ -469,7 +493,9 @@ export class DashboardService {
             lockedCustomerCount,
             deletedCustomerCount,
             contactMessageCount,
+            openContactCount,
             newsletterSubscriberCount,
+            lowStockThreshold,
             orderStatusBreakdown,
             paymentStatusBreakdown,
             topProducts,

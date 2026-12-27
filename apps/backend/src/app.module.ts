@@ -9,6 +9,7 @@ import { ResponseTransformInterceptor } from './common/interceptors/response-tra
 import { PrismaModule } from './infrastructure/prisma/prisma.module';
 import { RedisModule } from './infrastructure/redis/redis.module';
 import { AuditLogsModule } from './modules/audit-logs/audit-logs.module';
+import { AppSettingsModule } from './modules/app-settings/app-settings.module';
 import { NotificationsModule } from './modules/notifications/notifications.module';
 import { AuthModule } from './modules/auth/auth.module';
 import { UsersModule } from './modules/users/users.module';
@@ -38,6 +39,7 @@ import { HealthModule } from './modules/health/health.module';
         RedisModule,
         StorageModule,
         AuditLogsModule,
+        AppSettingsModule,
         NotificationsModule,
         AuthModule,
         UsersModule,

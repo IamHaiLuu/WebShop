@@ -97,6 +97,8 @@ export function toOrderDto(order: OrderFullPayload): OrderDto {
         exchangeRateUsdToVnd: effectiveRate,
         totalAmountVnd,
         vnpayTransactionId: order.vnpayTransactionId,
+        trackingCode: order.trackingCode ?? null,
+        internalNote: order.internalNote ?? null,
         reservationExpiresAt: order.reservationExpiresAt
             ? order.reservationExpiresAt.toISOString()
             : null,
@@ -904,6 +906,35 @@ export class PrismaOrdersRepository implements OrdersRepository {
         });
 
         return txResult;
+    }
+
+    async updateSupportNote(
+        orderId: number,
+        input: { trackingCode?: string | null; internalNote?: string | null },
+    ): Promise<OrderDto> {
+        const existing = await this.prisma.order.findUnique({ where: { id: orderId } });
+        if (!existing) {
+            throw new NotFoundException('Không tìm thấy đơn hàng.');
+        }
+
+        const updated = await this.prisma.order.update({
+            where: { id: orderId },
+            data: {
+                ...(input.trackingCode !== undefined
+                    ? { trackingCode: input.trackingCode?.trim() || null }
+                    : {}),
+                ...(input.internalNote !== undefined
+                    ? { internalNote: input.internalNote?.trim() || null }
+                    : {}),
+            },
+            include: {
+                user: { select: { id: true, username: true, fullname: true, email: true } },
+                items: true,
+                payments: { orderBy: { createdAt: 'desc' } },
+            },
+        });
+
+        return toOrderDto(updated);
     }
 
     async getValidContinuationContext(orderId: number): Promise<PendingOrderContinuationContext> {

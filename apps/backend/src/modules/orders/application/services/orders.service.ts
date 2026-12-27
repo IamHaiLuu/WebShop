@@ -1,4 +1,10 @@
-import { ForbiddenException, Inject, Injectable, NotFoundException } from '@nestjs/common';
+import {
+    ForbiddenException,
+    Inject,
+    Injectable,
+    NotFoundException,
+    Optional,
+} from '@nestjs/common';
 import { randomBytes } from 'node:crypto';
 import {
     CheckoutResultDto,
@@ -14,13 +20,19 @@ import { loadAppEnv } from '../../../../config/env.config';
 import type { AuthenticatedSessionUser } from '../../../../common/decorators/auth.decorators';
 import { RedisService } from '../../../../infrastructure/redis/redis.service';
 import { AuditLogsService } from '../../../audit-logs/audit-logs.module';
+import { AppSettingsService } from '../../../app-settings/app-settings.module';
 import { PaymentsService } from '../../../payments/payments.module';
 import { ProductsService } from '../../../products/products.module';
 import {
     ORDERS_REPOSITORY,
     type OrdersRepository,
 } from '../../domain/repositories/orders.repository';
-import { AdminOverrideOrderDto, ConfirmOrderRefundDto, CreateCheckoutDto } from '../dto/orders.dto';
+import {
+    AdminOverrideOrderDto,
+    ConfirmOrderRefundDto,
+    CreateCheckoutDto,
+    UpdateOrderSupportNoteDto,
+} from '../dto/orders.dto';
 
 @Injectable()
 export class OrdersService {
@@ -30,6 +42,7 @@ export class OrdersService {
         private readonly productsService: ProductsService,
         private readonly redis: RedisService,
         private readonly auditLogs: AuditLogsService,
+        @Optional() private readonly appSettings?: AppSettingsService,
     ) {}
 
     private generateOrderCode(): string {
@@ -46,11 +59,22 @@ export class OrdersService {
         idempotencyKey?: string,
     ): Promise<CheckoutResultDto> {
         const env = loadAppEnv();
+        const runtimeCfg = this.appSettings
+            ? await this.appSettings.getRuntimeBusinessConfig()
+            : {
+                  domesticShippingFeeUsd: env.SHIPPING_FEE_VN_USD,
+                  internationalShippingFeeUsd: env.SHIPPING_FEE_INTL_USD,
+                  exchangeRateUsdToVnd: env.VNPAY_EXCHANGE_RATE_USD_TO_VND,
+                  orderReservationTtlMinutes: env.ORDER_RESERVATION_TTL_MINUTES,
+                  lowStockThreshold: 5,
+              };
         const resolvedProvider = this.paymentsService.resolveProvider(dto.provider);
         const orderCode = this.generateOrderCode();
         const country = dto.country?.trim() || 'Vietnam';
         const shippingFeeUsd = (
-            isVietnamCountry(country) ? env.SHIPPING_FEE_VN_USD : env.SHIPPING_FEE_INTL_USD
+            isVietnamCountry(country)
+                ? runtimeCfg.domesticShippingFeeUsd
+                : runtimeCfg.internationalShippingFeeUsd
         ).toFixed(2);
 
         const created = await this.ordersRepo.createCheckoutOrderAtomically({
@@ -61,8 +85,8 @@ export class OrdersService {
             postalCode: dto.postalCode?.trim() || '',
             shippingFeeUsd,
             provider: resolvedProvider.providerCode,
-            exchangeRateUsdToVnd: env.VNPAY_EXCHANGE_RATE_USD_TO_VND,
-            reservationTtlMinutes: env.ORDER_RESERVATION_TTL_MINUTES,
+            exchangeRateUsdToVnd: runtimeCfg.exchangeRateUsdToVnd,
+            reservationTtlMinutes: runtimeCfg.orderReservationTtlMinutes,
             allowPriceSync: Boolean(dto.confirmPriceChange),
             expectedTotalUsd: dto.expectedTotalUsd?.trim() || undefined,
             idempotencyKey,
@@ -266,5 +290,27 @@ export class OrdersService {
             ipAddress,
         });
         return result.order;
+    }
+
+    async updateSupportNote(
+        orderId: number,
+        dto: UpdateOrderSupportNoteDto,
+        actor: AuthenticatedSessionUser,
+        ipAddress?: string,
+    ): Promise<OrderDto> {
+        const updated = await this.ordersRepo.updateSupportNote(orderId, dto);
+        await this.auditLogs.record({
+            actorUserId: actor.userId,
+            action: 'ORDER_SUPPORT_NOTE_UPDATED',
+            entityType: 'Order',
+            entityId: orderId,
+            metadata: {
+                orderCode: updated.orderCode,
+                trackingCode: updated.trackingCode ?? null,
+                hasInternalNote: Boolean(updated.internalNote),
+            },
+            ipAddress,
+        });
+        return updated;
     }
 }

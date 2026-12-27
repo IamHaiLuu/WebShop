@@ -8,6 +8,7 @@ import { catalogApi } from '../../../../services/catalog.service';
 import { QUERY_KEYS, useAuthSession } from '../../../../hooks/use-shop-queries';
 import { useToastStore } from '../../../../stores/toast.store';
 import { ApiClientError } from '../../../../lib/api-client';
+import { CustomerSupport360Panel } from '../../../../features/admin-customers/CustomerSupport360Panel';
 
 interface CustomerFormState {
     id: number | null;
@@ -39,7 +40,8 @@ export default function AdminCustomersPage() {
     const { data: session } = useAuthSession();
     const isAdmin = Boolean(session?.user?.roles.includes(RoleCode.ADMIN));
 
-    const [activeTab, setActiveTab] = useState<'edit' | 'list'>('list');
+    const [activeTab, setActiveTab] = useState<'edit' | 'list' | 'support'>('list');
+    const [supportUserId, setSupportUserId] = useState<number | null>(null);
     const [form, setForm] = useState<CustomerFormState>(DEFAULT_CUSTOMER_FORM);
     const [selectedFile, setSelectedFile] = useState<File | null>(null);
     const [statusFilter, setStatusFilter] = useState<'all' | 'active' | 'locked' | 'deleted'>(
@@ -281,11 +283,29 @@ export default function AdminCustomersPage() {
                         >
                             LISTS ({totalItems})
                         </a>
+                        <a
+                            href="#support"
+                            className={`nav-link ${activeTab === 'support' ? 'active' : ''}`}
+                            role="tab"
+                            aria-selected={activeTab === 'support'}
+                            onClick={(e) => {
+                                e.preventDefault();
+                                setActiveTab('support');
+                            }}
+                        >
+                            SUPPORT 360°
+                        </a>
                     </div>
                 </nav>
 
                 <div className="tab-content" id="nav-tabContent">
-                    {activeTab === 'edit' ? (
+                    {activeTab === 'support' ? (
+                        <CustomerSupport360Panel
+                            userId={supportUserId}
+                            isAdmin={isAdmin}
+                            onSwitchToList={() => setActiveTab('list')}
+                        />
+                    ) : activeTab === 'edit' ? (
                         <div className="tab-pane fade show active" id="edit" role="tabpanel">
                             <div className="row mx-0 bg-white">
                                 <div className="col-md-4 text-center py-3">
@@ -686,6 +706,22 @@ export default function AdminCustomersPage() {
                                                                     </button>
                                                                 ) : (
                                                                     <div className="btn-group btn-group-xs">
+                                                                        <button
+                                                                            type="button"
+                                                                            aria-label={`Support 360 for ${item.username}`}
+                                                                            title="Hỗ trợ 360° (Đơn hàng, Giỏ, Reset MK)"
+                                                                            onClick={() => {
+                                                                                setSupportUserId(
+                                                                                    item.id,
+                                                                                );
+                                                                                setActiveTab(
+                                                                                    'support',
+                                                                                );
+                                                                            }}
+                                                                            className="btn btn-info mr-1"
+                                                                        >
+                                                                            <i className="fa fa-xs fa-headset"></i>
+                                                                        </button>
                                                                         <button
                                                                             type="button"
                                                                             aria-label={`Edit ${item.username}`}

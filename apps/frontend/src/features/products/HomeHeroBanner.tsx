@@ -1,51 +1,76 @@
 'use client';
 
 import React, { useEffect, useState } from 'react';
+import Link from 'next/link';
+import { useSiteSettings } from '../../hooks/use-shop-queries';
 
 export interface HeroSlideItem {
-    id: number;
+    id: string | number;
     bgWebp: string;
     bgFallback: string;
     subTitle: string;
     title: string;
     offer: string;
     desc: string;
+    ctaText?: string;
+    ctaHref?: string;
 }
 
 export const HOME_HERO_SLIDES: HeroSlideItem[] = [
     {
-        id: 1,
+        id: 'slide-1',
         bgWebp: '/assets/img/slider/slider-01.webp',
         bgFallback: '/assets/img/slider/slider-01.jpg',
         subTitle: 'GIÁ TỐT NHẤT : $866',
         title: 'SẢN PHẨM MỚI',
         offer: 'GIẢM 70% MÙA ĐÔNG NÀY',
         desc: 'Khám phá bộ sưu tập đồng hồ, phụ kiện và thiết bị công nghệ chính hãng được tuyển chọn kỹ lưỡng tại cửa hàng Julie.',
+        ctaText: 'Mua ngay',
+        ctaHref: '#products',
     },
     {
-        id: 2,
+        id: 'slide-2',
         bgWebp: '/assets/img/slider/slider-02.webp',
         bgFallback: '/assets/img/slider/slider-02.jpg',
         subTitle: 'GIÁ TỐT NHẤT : $866',
         title: 'SẢN PHẨM MỚI',
         offer: 'GIẢM 70% MÙA ĐÔNG NÀY',
         desc: 'Mua sắm trực tuyến an toàn với ưu đãi hấp dẫn, giao hàng nhanh chóng và dịch vụ hỗ trợ khách hàng tận tâm mỗi ngày.',
+        ctaText: 'Mua ngay',
+        ctaHref: '#products',
     },
 ];
 
-export function HomeHeroBanner({ slides = HOME_HERO_SLIDES }: { slides?: HeroSlideItem[] }) {
+export function HomeHeroBanner({ slides }: { slides?: HeroSlideItem[] }) {
+    const { data: siteSettings } = useSiteSettings();
+    const effectiveSlides: HeroSlideItem[] =
+        slides && slides.length > 0
+            ? slides
+            : siteSettings?.heroSlides && siteSettings.heroSlides.length > 0
+              ? siteSettings.heroSlides
+              : HOME_HERO_SLIDES;
+
     const [activeSlide, setActiveSlide] = useState(0);
     const [isPaused, setIsPaused] = useState(false);
 
     useEffect(() => {
-        if (isPaused || slides.length <= 1) return;
+        if (activeSlide >= effectiveSlides.length) {
+            setActiveSlide(0);
+        }
+    }, [activeSlide, effectiveSlides.length]);
+
+    useEffect(() => {
+        if (isPaused || effectiveSlides.length <= 1) return;
         const timer = setInterval(() => {
-            setActiveSlide((prev) => (prev + 1) % slides.length);
+            setActiveSlide((prev) => (prev + 1) % effectiveSlides.length);
         }, 4500);
         return () => clearInterval(timer);
-    }, [isPaused, slides.length]);
+    }, [isPaused, effectiveSlides.length]);
 
-    const currentSlide = slides[activeSlide] ?? slides[0];
+    const currentSlide = effectiveSlides[activeSlide] ?? effectiveSlides[0];
+    const ctaHref = currentSlide.ctaHref || '#products';
+    const ctaText = currentSlide.ctaText || 'Mua ngay';
+    const isInternalPath = ctaHref.startsWith('/');
 
     return (
         <section
@@ -91,36 +116,56 @@ export function HomeHeroBanner({ slides = HOME_HERO_SLIDES }: { slides?: HeroSli
                                 <p style={{ animationName: 'none', opacity: 1 }}>
                                     {currentSlide.desc}
                                 </p>
-                                <a
-                                    className="btn-slider"
-                                    href="#products"
-                                    style={{ animationName: 'none', opacity: 1 }}
-                                >
-                                    Mua ngay
-                                </a>
+                                {isInternalPath ? (
+                                    <Link
+                                        className="btn-slider"
+                                        href={ctaHref}
+                                        style={{ animationName: 'none', opacity: 1 }}
+                                    >
+                                        {ctaText}
+                                    </Link>
+                                ) : (
+                                    <a
+                                        className="btn-slider"
+                                        href={ctaHref}
+                                        style={{ animationName: 'none', opacity: 1 }}
+                                    >
+                                        {ctaText}
+                                    </a>
+                                )}
                             </div>
                         </div>
                     </div>
                 </div>
 
-                <button
-                    type="button"
-                    aria-label="Next slide"
-                    className="swiper-button-next border-0"
-                    onClick={() => setActiveSlide((prev) => (prev + 1) % slides.length)}
-                >
-                    <i className="zmdi zmdi-chevron-right" aria-hidden="true"></i>
-                </button>
-                <button
-                    type="button"
-                    aria-label="Previous slide"
-                    className="swiper-button-prev border-0"
-                    onClick={() =>
-                        setActiveSlide((prev) => (prev - 1 + slides.length) % slides.length)
-                    }
-                >
-                    <i className="zmdi zmdi-chevron-left" aria-hidden="true"></i>
-                </button>
+                {effectiveSlides.length > 1 && (
+                    <>
+                        <button
+                            type="button"
+                            aria-label="Next slide"
+                            className="swiper-button-next border-0"
+                            onClick={() =>
+                                setActiveSlide((prev) => (prev + 1) % effectiveSlides.length)
+                            }
+                        >
+                            <i className="zmdi zmdi-chevron-right" aria-hidden="true"></i>
+                        </button>
+                        <button
+                            type="button"
+                            aria-label="Previous slide"
+                            className="swiper-button-prev border-0"
+                            onClick={() =>
+                                setActiveSlide(
+                                    (prev) =>
+                                        (prev - 1 + effectiveSlides.length) %
+                                        effectiveSlides.length,
+                                )
+                            }
+                        >
+                            <i className="zmdi zmdi-chevron-left" aria-hidden="true"></i>
+                        </button>
+                    </>
+                )}
             </div>
         </section>
     );

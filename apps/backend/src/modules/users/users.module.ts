@@ -30,14 +30,21 @@ import {
     MaxLength,
     MinLength,
 } from 'class-validator';
-import { Prisma, RoleCodeEnum } from '@prisma/client';
+import { createHash, randomBytes } from 'node:crypto';
+import { OrderStatusEnum, PaymentStatusEnum, Prisma, RoleCodeEnum } from '@prisma/client';
 import {
+    ContactTicketStatus,
+    CustomerSupportSummaryDto,
     LEGACY_ROLE_MAP,
+    OrderStatus,
     PaginatedData,
+    PaymentStatus,
     RoleCode,
     UserAuthorityEntryDto,
     UserDto,
 } from '@webshop/contracts';
+import { loadAppEnv } from '../../config/env.config';
+import { NotificationsService } from '../notifications/notifications.module';
 import { PrismaService } from '../../infrastructure/prisma/prisma.service';
 import { RedisService } from '../../infrastructure/redis/redis.service';
 import {
@@ -128,6 +135,7 @@ export class UsersService {
         private readonly sessionService: SessionService,
         private readonly auditLogs: AuditLogsService,
         @Optional() private readonly redis?: RedisService,
+        @Optional() private readonly notifications?: NotificationsService,
     ) {}
 
     async findAll(params: {
@@ -473,6 +481,206 @@ export class UsersService {
         return { revoked: true };
     }
 
+    async getCustomerSupportSummary(id: number): Promise<CustomerSupportSummaryDto> {
+        const user = await this.prisma.user.findUnique({
+            where: { id },
+            include: { userRoles: { include: { role: true } } },
+        });
+        if (!user) {
+            throw new NotFoundException('Không tìm thấy tài khoản khách hàng.');
+        }
+
+        const [orders, cart, wishlistCount, recentContacts] = await Promise.all([
+            this.prisma.order.findMany({
+                where: { userId: id },
+                orderBy: [{ createdAt: 'desc' }],
+                select: {
+                    id: true,
+                    orderCode: true,
+                    orderStatus: true,
+                    paymentStatus: true,
+                    totalAmount: true,
+                    trackingCode: true,
+                    createdAt: true,
+                },
+            }),
+            this.prisma.cart.findUnique({
+                where: { userId: id },
+                include: {
+                    items: {
+                        include: {
+                            product: {
+                                select: {
+                                    id: true,
+                                    name: true,
+                                    price: true,
+                                    quantity: true,
+                                    available: true,
+                                },
+                            },
+                        },
+                    },
+                },
+            }),
+            this.prisma.wishlistItem.count({ where: { userId: id } }),
+            this.prisma.contactMessage.findMany({
+                where: { email: { equals: user.email, mode: 'insensitive' } },
+                orderBy: { createdAt: 'desc' },
+                take: 10,
+            }),
+        ]);
+
+        let paidOrders = 0;
+        let refundPendingOrders = 0;
+        let cancelledOrders = 0;
+        let totalSpent = 0;
+
+        for (const o of orders) {
+            if (
+                o.paymentStatus === PaymentStatusEnum.PAID &&
+                o.orderStatus !== OrderStatusEnum.CANCELLED
+            ) {
+                paidOrders += 1;
+                totalSpent += Number(o.totalAmount.toFixed(2));
+            }
+            if (o.paymentStatus === PaymentStatusEnum.REFUND_PENDING) {
+                refundPendingOrders += 1;
+            }
+            if (o.orderStatus === OrderStatusEnum.CANCELLED) {
+                cancelledOrders += 1;
+            }
+        }
+
+        const cartItems = cart?.items ?? [];
+        const cartItemCount = cartItems.reduce((sum, ci) => sum + ci.quantity, 0);
+        const cartSubtotal = cartItems.reduce(
+            (sum, ci) => sum + Number(ci.product.price.toFixed(2)) * ci.quantity,
+            0,
+        );
+
+        return {
+            user: toUserDto(user),
+            stats: {
+                totalOrders: orders.length,
+                paidOrders,
+                refundPendingOrders,
+                cancelledOrders,
+                totalSpentUsd: totalSpent.toFixed(2),
+                cartItemCount,
+                cartSubtotalUsd: cartSubtotal.toFixed(2),
+                wishlistCount,
+            },
+            recentOrders: orders.slice(0, 12).map((o) => ({
+                id: o.id,
+                orderCode: o.orderCode,
+                orderStatus: o.orderStatus as unknown as OrderStatus,
+                paymentStatus: o.paymentStatus as unknown as PaymentStatus,
+                totalAmount: o.totalAmount.toFixed(2),
+                trackingCode: o.trackingCode ?? null,
+                createdAt: o.createdAt.toISOString(),
+            })),
+            currentCartItems: cartItems.map((ci) => ({
+                productId: ci.product.id,
+                productName: ci.product.name,
+                quantity: ci.quantity,
+                unitPrice: ci.unitPrice.toFixed(2),
+                livePrice: ci.product.price.toFixed(2),
+                liveStock: ci.product.quantity,
+                available: ci.product.available,
+            })),
+            recentContacts: recentContacts.map((c) => ({
+                id: c.id,
+                name: c.name,
+                email: c.email,
+                phone: c.phone,
+                message: c.message,
+                status: (c.status as ContactTicketStatus) ?? ContactTicketStatus.NEW,
+                staffNote: c.staffNote ?? null,
+                handledByUserId: c.handledByUserId ?? null,
+                handledAt: c.handledAt ? c.handledAt.toISOString() : null,
+                ipAddress: c.ipAddress,
+                createdAt: c.createdAt.toISOString(),
+            })),
+        };
+    }
+
+    async issuePasswordResetForCustomer(
+        id: number,
+        actor: AuthenticatedSessionUser,
+        ipAddress?: string,
+    ): Promise<{
+        email: string;
+        resetLink: string;
+        expiresAt: string;
+        deliveryMode: 'smtp' | 'console';
+    }> {
+        const user = await this.prisma.user.findFirst({
+            where: { id, deletedAt: null },
+            include: { userRoles: { include: { role: true } } },
+        });
+        if (!user) {
+            throw new NotFoundException('Không tìm thấy tài khoản khách hàng.');
+        }
+
+        const actorIsAdmin = actor.roles.includes(RoleCode.ADMIN);
+        const targetIsPrivileged = user.userRoles.some(
+            (ur) => ur.role.code === RoleCodeEnum.ADMIN || ur.role.code === RoleCodeEnum.STAFF,
+        );
+        if (!actorIsAdmin && targetIsPrivileged) {
+            throw new ForbiddenException(
+                'Nhân viên chỉ được cấp liên kết đặt lại mật khẩu cho tài khoản khách hàng, không được thao tác với tài khoản quản trị hoặc nhân viên.',
+            );
+        }
+
+        const env = loadAppEnv();
+        const rawToken = randomBytes(32).toString('hex');
+        const tokenHash = createHash('sha256').update(rawToken).digest('hex');
+        const expiresAt = new Date(Date.now() + env.PASSWORD_RESET_TTL_MINUTES * 60 * 1000);
+
+        await this.prisma.$transaction([
+            this.prisma.passwordResetToken.updateMany({
+                where: { userId: user.id, usedAt: null },
+                data: { usedAt: new Date() },
+            }),
+            this.prisma.passwordResetToken.create({
+                data: {
+                    userId: user.id,
+                    tokenHash,
+                    expiresAt,
+                },
+            }),
+        ]);
+
+        const publicBase = env.APP_PUBLIC_URL.replace(/\/$/, '');
+        const resetLink = `${publicBase}/auth/reset-password?token=${rawToken}`;
+        let deliveryMode: 'smtp' | 'console' = 'console';
+        if (this.notifications) {
+            const sent = await this.notifications.sendPasswordResetEmail(user.email, resetLink);
+            deliveryMode = sent.deliveryMode;
+        }
+
+        await this.auditLogs.record({
+            actorUserId: actor.userId,
+            action: 'STAFF_PASSWORD_RESET_ISSUED',
+            entityType: 'User',
+            entityId: user.id,
+            metadata: {
+                targetUsername: user.username,
+                targetEmail: user.email,
+                deliveryMode,
+                expiresAt: expiresAt.toISOString(),
+            },
+            ipAddress,
+        });
+
+        return {
+            email: user.email,
+            resetLink,
+            expiresAt: expiresAt.toISOString(),
+            deliveryMode,
+        };
+    }
+
     async listAuthorities(adminOnly = false): Promise<UserAuthorityEntryDto[]> {
         const rows = await this.prisma.userRole.findMany({
             where: {
@@ -639,6 +847,29 @@ export class UsersController {
     @ApiOperation({ summary: 'List user-role assignments for Admin Authorities matrix' })
     async listAuthorities(@Query('adminOnly') adminOnly?: string) {
         return this.usersService.listAuthorities(adminOnly === 'true');
+    }
+
+    @Roles(RoleCode.ADMIN, RoleCode.STAFF)
+    @Get(':id/support-summary')
+    @ApiOperation({
+        summary:
+            'Get Customer 360° support summary (orders, cart, wishlist, contacts — Admin & Staff)',
+    })
+    async getSupportSummary(@Param('id', ParseIntPipe) id: number) {
+        return this.usersService.getCustomerSupportSummary(id);
+    }
+
+    @Roles(RoleCode.ADMIN, RoleCode.STAFF)
+    @Post(':id/send-password-reset')
+    @ApiOperation({
+        summary: 'Generate single-use password reset link to assist a customer (Admin & Staff)',
+    })
+    async sendPasswordReset(
+        @Param('id', ParseIntPipe) id: number,
+        @CurrentUser() actor: AuthenticatedSessionUser,
+        @Req() req: RequestWithAuth,
+    ) {
+        return this.usersService.issuePasswordResetForCustomer(id, actor, req.ip);
     }
 
     @Get(':id')

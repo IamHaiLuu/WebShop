@@ -324,6 +324,8 @@ model Order {
   shippingFeeUsd        Decimal                @default(0) @map("shipping_fee_usd") @db.Decimal(12, 2)
   totalAmount           Decimal                @map("total_amount") @db.Decimal(12, 2)
   vnpayTransactionId    String?                @map("vnpay_transaction_id") @db.VarChar(100)
+  trackingCode          String?                @map("tracking_code") @db.VarChar(100)
+  internalNote          String?                @map("internal_note") @db.VarChar(1000)
   reservationExpiresAt  DateTime?              @map("reservation_expires_at")
   inventoryReleasedAt   DateTime?              @map("inventory_released_at")
   cancelReason          OrderCancelReasonEnum? @map("cancel_reason")
@@ -446,16 +448,31 @@ model PasswordResetToken {
 }
 
 model ContactMessage {
-  id        String   @id @default(uuid()) @db.Uuid
-  name      String   @db.VarChar(100)
-  email     String   @db.VarChar(150)
-  phone     String   @default("") @db.VarChar(30)
-  message   String   @db.Text
-  ipAddress String?  @map("ip_address") @db.VarChar(64)
-  createdAt DateTime @default(now()) @map("created_at")
+  id              String    @id @default(uuid()) @db.Uuid
+  name            String    @db.VarChar(100)
+  email           String    @db.VarChar(150)
+  phone           String    @default("") @db.VarChar(30)
+  message         String    @db.Text
+  status          String    @default("NEW") @db.VarChar(20)
+  staffNote       String?   @map("staff_note") @db.VarChar(1000)
+  handledByUserId Int?      @map("handled_by_user_id")
+  handledAt       DateTime? @map("handled_at")
+  ipAddress       String?   @map("ip_address") @db.VarChar(64)
+  createdAt       DateTime  @default(now()) @map("created_at")
 
   @@index([email, createdAt])
+  @@index([status, createdAt])
   @@map("contact_messages")
+}
+
+model AppSetting {
+  key             String   @id @db.VarChar(80)
+  value           Json
+  updatedByUserId Int?     @map("updated_by_user_id")
+  createdAt       DateTime @default(now()) @map("created_at")
+  updatedAt       DateTime @updatedAt @map("updated_at")
+
+  @@map("app_settings")
 }
 
 model NewsletterSubscriber {

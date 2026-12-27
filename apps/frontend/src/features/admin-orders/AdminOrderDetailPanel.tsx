@@ -1,15 +1,28 @@
 'use client';
 
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { AdminOrderOverridePayload, OrderDto, OrderStatus } from '@webshop/contracts';
+import {
+    AdminOrderOverridePayload,
+    OrderDto,
+    OrderStatus,
+    OrderSupportNotePayload,
+} from '@webshop/contracts';
 import { formatUsdPrice, formatVndAmount } from '@webshop/shared-utils';
-import { QUERY_KEYS } from '../../hooks/use-shop-queries';
+import { QUERY_KEYS, useSiteSettings } from '../../hooks/use-shop-queries';
 import { handleProductImageError } from '../../lib/media-url';
 import { adminApi } from '../../services/admin.service';
 import { formatOrderDateTimeVi, ORDER_STATUS_META, PAYMENT_STATUS_BADGE } from './order-admin-meta';
 import { OrderWorkflowActions } from './OrderWorkflowActions';
 import { AdminOrderOverrideForm } from './AdminOrderOverrideForm';
+
+function escapeHtml(raw: unknown): string {
+    return String(raw ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+}
 
 export function AdminOrderDetailPanel({
     selectedOrder,
@@ -17,21 +30,109 @@ export function AdminOrderDetailPanel({
     isTransitionPending,
     isRefundPendingAction,
     isOverridePending,
+    isSupportNotePending,
     onSwitchToList,
     onRequestStatusTransition,
     onOpenRefundDialog,
     onSubmitAdminOverride,
+    onSubmitSupportNote,
 }: {
     selectedOrder: OrderDto | null;
     isAdmin: boolean;
     isTransitionPending: boolean;
     isRefundPendingAction: boolean;
     isOverridePending: boolean;
+    isSupportNotePending: boolean;
     onSwitchToList: () => void;
     onRequestStatusTransition: (order: OrderDto, targetStatus: OrderStatus) => void;
     onOpenRefundDialog: (order: OrderDto) => void;
     onSubmitAdminOverride: (orderId: number, payload: AdminOrderOverridePayload) => void;
+    onSubmitSupportNote: (orderId: number, payload: OrderSupportNotePayload) => void;
 }) {
+    const { data: siteSettings } = useSiteSettings();
+    const [trackingCode, setTrackingCode] = useState(selectedOrder?.trackingCode ?? '');
+    const [internalNote, setInternalNote] = useState(selectedOrder?.internalNote ?? '');
+
+    useEffect(() => {
+        setTrackingCode(selectedOrder?.trackingCode ?? '');
+        setInternalNote(selectedOrder?.internalNote ?? '');
+    }, [selectedOrder?.id, selectedOrder?.trackingCode, selectedOrder?.internalNote]);
+
+    const handlePrintInvoice = () => {
+        if (!selectedOrder) return;
+        const win = window.open('', '_blank', 'width=840,height=720');
+        if (!win) return;
+        const storeName = siteSettings?.storeName || 'Julie';
+        const storeAddr =
+            siteSettings?.storeAddress ||
+            'Km 10 Nguyen Trai Street, Mo Lao Ward, Ha Dong District, Ha Noi';
+        const storeContact = `${siteSettings?.hotline || '+84 347 424 675'} · ${siteSettings?.supportEmail || 'email@example.com'}`;
+        const itemsRows = selectedOrder.items
+            .map(
+                (it, i) => `<tr>
+                    <td>${i + 1}</td>
+                    <td>${escapeHtml(it.productNameSnapshot)}</td>
+                    <td style="text-align:right">${escapeHtml(formatUsdPrice(it.unitPrice))}</td>
+                    <td style="text-align:center">${it.quantity}</td>
+                    <td style="text-align:right">${escapeHtml(formatUsdPrice(it.lineTotal))}</td>
+                </tr>`,
+            )
+            .join('');
+        win.document.write(`<!doctype html>
+<html lang="vi"><head><meta charset="utf-8"><title>Hóa đơn ${escapeHtml(selectedOrder.orderCode)}</title>
+<style>
+body{font-family:Arial,sans-serif;color:#222;padding:24px;font-size:13px}
+h1{margin:0 0 4px;font-size:20px}
+table{width:100%;border-collapse:collapse;margin-top:14px}
+th,td{border:1px solid #ccc;padding:7px 8px}
+th{background:#f5f5f5;text-align:left}
+.meta{display:flex;justify-content:space-between;margin-top:16px;gap:16px}
+.box{flex:1;border:1px solid #ddd;padding:10px;border-radius:4px}
+.tot{margin-top:14px;text-align:right;font-size:14px}
+@media print{.no-print{display:none}}
+</style></head><body>
+<div style="display:flex;justify-content:space-between;align-items:flex-start;border-bottom:2px solid #333;padding-bottom:10px">
+  <div>
+    <h1>${escapeHtml(storeName)} — PHIẾU GIAO HÀNG / HÓA ĐƠN</h1>
+    <div>${escapeHtml(storeAddr)}</div>
+    <div>${escapeHtml(storeContact)}</div>
+  </div>
+  <div style="text-align:right">
+    <div><strong>Mã đơn:</strong> ${escapeHtml(selectedOrder.orderCode)}</div>
+    <div><strong>Ngày đặt:</strong> ${escapeHtml(formatOrderDateTimeVi(selectedOrder.createdAt))}</div>
+    <div><strong>Mã vận đơn:</strong> ${escapeHtml(selectedOrder.trackingCode || 'Chưa cập nhật')}</div>
+  </div>
+</div>
+<div class="meta">
+  <div class="box">
+    <strong>Người nhận:</strong> ${escapeHtml(selectedOrder.customerFullname)} (${escapeHtml(selectedOrder.username)})<br>
+    <strong>Email:</strong> ${escapeHtml(selectedOrder.customerEmail)}<br>
+    <strong>Địa chỉ:</strong> ${escapeHtml(selectedOrder.address)}<br>
+    <strong>Quốc gia / Mã bưu chính:</strong> ${escapeHtml(selectedOrder.country || 'Vietnam')} ${escapeHtml(selectedOrder.postalCode || '')}
+  </div>
+  <div class="box">
+    <strong>Trạng thái đơn:</strong> ${escapeHtml(selectedOrder.orderStatus)}<br>
+    <strong>Thanh toán:</strong> ${escapeHtml(selectedOrder.paymentStatus)}<br>
+    <strong>Mã GD cổng TT:</strong> ${escapeHtml(selectedOrder.vnpayTransactionId || '-')}<br>
+    <strong>Ghi chú vận hành:</strong> ${escapeHtml(selectedOrder.internalNote || '-')}
+  </div>
+</div>
+<table>
+  <thead><tr><th>#</th><th>Sản phẩm</th><th style="text-align:right">Đơn giá</th><th style="text-align:center">SL</th><th style="text-align:right">Thành tiền</th></tr></thead>
+  <tbody>${itemsRows}</tbody>
+</table>
+<div class="tot">
+  <div>Tạm tính: <strong>${escapeHtml(formatUsdPrice(selectedOrder.subtotalAmount ?? selectedOrder.totalAmount))}</strong></div>
+  <div>Phí vận chuyển: <strong>${escapeHtml(formatUsdPrice(selectedOrder.shippingFeeUsd ?? '0.00'))}</strong></div>
+  <div style="font-size:16px;margin-top:6px">Tổng thanh toán: <strong>${escapeHtml(formatUsdPrice(selectedOrder.totalAmount))}${selectedOrder.totalAmountVnd ? ` (${escapeHtml(formatVndAmount(selectedOrder.totalAmountVnd))})` : ''}</strong></div>
+</div>
+<div class="no-print" style="margin-top:20px;text-align:center">
+  <button onclick="window.print()" style="padding:8px 18px;cursor:pointer">In hóa đơn</button>
+</div>
+</body></html>`);
+        win.document.close();
+        win.focus();
+    };
     const { data: orderAudits } = useQuery({
         queryKey: [...QUERY_KEYS.adminAuditLogs, 'order', selectedOrder?.id ?? 'none'],
         queryFn: () =>
@@ -74,7 +175,15 @@ export function AdminOrderDetailPanel({
                                         : ''}
                                 </div>
                             </div>
-                            <div className="mt-2 mt-md-0">
+                            <div className="mt-2 mt-md-0 d-flex flex-wrap align-items-center">
+                                <button
+                                    type="button"
+                                    className="btn btn-sm btn-outline-dark mr-2"
+                                    onClick={handlePrintInvoice}
+                                >
+                                    <i className="fas fa-print mr-1" aria-hidden="true"></i>
+                                    In phiếu giao hàng
+                                </button>
                                 <span
                                     className={`${ORDER_STATUS_META[selectedOrder.orderStatus].badgeClass} mr-2 p-2`}
                                 >
@@ -151,6 +260,72 @@ export function AdminOrderDetailPanel({
                                         </div>
                                     </div>
                                 </div>
+                            </div>
+                        </div>
+
+                        {/* Staff & Admin Customer Care / Tracking Code Card */}
+                        <div className="card border mb-3">
+                            <div className="card-header bg-light py-2">
+                                <strong className="font-14">
+                                    Ghi chú hỗ trợ khách hàng &amp; Mã vận đơn (STAFF &amp; ADMIN)
+                                </strong>
+                            </div>
+                            <div className="card-body py-2">
+                                <form
+                                    onSubmit={(e) => {
+                                        e.preventDefault();
+                                        onSubmitSupportNote(selectedOrder.id, {
+                                            trackingCode: trackingCode.trim() || null,
+                                            internalNote: internalNote.trim() || null,
+                                        });
+                                    }}
+                                >
+                                    <div className="form-row align-items-end">
+                                        <div className="form-group col-md-4 mb-2">
+                                            <label
+                                                className="small mb-1"
+                                                htmlFor="order-tracking-code"
+                                            >
+                                                Mã vận đơn giao hàng
+                                            </label>
+                                            <input
+                                                id="order-tracking-code"
+                                                type="text"
+                                                className="form-control form-control-sm"
+                                                placeholder="VD: GHN-8829104"
+                                                value={trackingCode}
+                                                onChange={(e) => setTrackingCode(e.target.value)}
+                                            />
+                                        </div>
+                                        <div className="form-group col-md-6 mb-2">
+                                            <label
+                                                className="small mb-1"
+                                                htmlFor="order-internal-note"
+                                            >
+                                                Ghi chú nội bộ / Yêu cầu của khách
+                                            </label>
+                                            <input
+                                                id="order-internal-note"
+                                                type="text"
+                                                className="form-control form-control-sm"
+                                                placeholder="VD: Khách hẹn giao giờ hành chính, gọi trước 15 phút..."
+                                                value={internalNote}
+                                                onChange={(e) => setInternalNote(e.target.value)}
+                                            />
+                                        </div>
+                                        <div className="form-group col-md-2 mb-2">
+                                            <button
+                                                type="submit"
+                                                className="btn btn-sm btn-primary btn-block"
+                                                disabled={isSupportNotePending}
+                                            >
+                                                {isSupportNotePending
+                                                    ? 'Đang lưu...'
+                                                    : 'Lưu ghi chú'}
+                                            </button>
+                                        </div>
+                                    </div>
+                                </form>
                             </div>
                         </div>
 

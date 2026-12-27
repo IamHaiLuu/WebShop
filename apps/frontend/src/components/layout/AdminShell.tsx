@@ -18,6 +18,7 @@ const MENU_ITEMS = [
     { href: '/admin/customers', label: 'Customers', icon: 'dripicons-user' },
     { href: '/admin/authorities', label: 'Authorities', icon: 'dripicons-toggles' },
     { href: '/admin/operations', label: 'Operations & Logs', icon: 'dripicons-pulse' },
+    { href: '/admin/settings', label: 'App Settings', icon: 'dripicons-gear' },
 ];
 
 export function AdminShell({ children }: { children: React.ReactNode }) {
@@ -43,6 +44,8 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
             else if (hash.includes('authorize')) router.replace('/admin/authorities');
             else if (hash.includes('operation') || hash.includes('audit')) {
                 router.replace('/admin/operations');
+            } else if (hash.includes('setting')) {
+                router.replace('/admin/settings');
             } else if (hash.includes('dashboard')) router.replace('/admin');
         };
         syncLegacyHash();

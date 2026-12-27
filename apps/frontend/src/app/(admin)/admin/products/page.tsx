@@ -1,13 +1,17 @@
 'use client';
 
-import React, { useMemo, useState } from 'react';
+import React, { Suspense, useEffect, useState } from 'react';
+import Link from 'next/link';
+import { useSearchParams } from 'next/navigation';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ProductDto } from '@webshop/contracts';
-import { formatUsdPrice, matchesIgnoringAccents } from '@webshop/shared-utils';
+import { formatUsdPrice } from '@webshop/shared-utils';
+import { adminApi } from '../../../../services/admin.service';
 import { catalogApi } from '../../../../services/catalog.service';
 import { QUERY_KEYS, useCategories } from '../../../../hooks/use-shop-queries';
 import { useToastStore } from '../../../../stores/toast.store';
 import { ApiClientError } from '../../../../lib/api-client';
+import { handleProductImageError } from '../../../../lib/media-url';
 
 interface ProductFormState {
     id: number | null;
@@ -39,39 +43,87 @@ function formatDdMmYyyy(dateStr: string): string {
     return `${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')}/${d.getFullYear()}`;
 }
 
-export default function AdminProductsPage() {
+function downloadProductsCsv(items: ProductDto[]) {
+    const headers = ['ID', 'Name', 'Category', 'PriceUSD', 'Quantity', 'Available', 'CreateDate'];
+    const esc = (v: unknown) => {
+        const s = String(v ?? '');
+        return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+    };
+    const rows = items.map((p) =>
+        [
+            p.id,
+            p.name,
+            p.category.name,
+            p.price,
+            p.quantity,
+            p.available ? 'Yes' : 'No',
+            p.createDate,
+        ]
+            .map(esc)
+            .join(','),
+    );
+    const blob = new Blob([`\uFEFF${headers.join(',')}\n${rows.join('\n')}`], {
+        type: 'text/csv;charset=utf-8;',
+    });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `julie-products-${new Date().toISOString().slice(0, 10)}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+}
+
+function AdminProductsContent() {
     const queryClient = useQueryClient();
     const showToast = useToastStore((s) => s.showToast);
+    const searchParams = useSearchParams();
+    const initialCategoryId = searchParams?.get('categoryId') ?? '';
 
     const [activeTab, setActiveTab] = useState<'edit' | 'list'>('list');
     const [form, setForm] = useState<ProductFormState>(DEFAULT_FORM);
     const [selectedFile, setSelectedFile] = useState<File | null>(null);
+    const [categoryFilter, setCategoryFilter] = useState(initialCategoryId);
+    const [stockStatusFilter, setStockStatusFilter] = useState<'all' | 'low' | 'out' | 'hidden'>(
+        'all',
+    );
     const [searchText, setSearchText] = useState('');
+    const [appliedSearch, setAppliedSearch] = useState('');
     const [page, setPage] = useState(0);
     const pageSize = 10;
 
+    useEffect(() => {
+        const t = setTimeout(() => {
+            setAppliedSearch(searchText.trim());
+            setPage(0);
+        }, 250);
+        return () => clearTimeout(t);
+    }, [searchText]);
+
     const { data: cates = [] } = useCategories();
     const { data: productsData, isLoading } = useQuery({
-        queryKey: QUERY_KEYS.adminProducts,
-        queryFn: () => catalogApi.getProducts({ page: 1, limit: 200 }),
+        queryKey: [
+            ...QUERY_KEYS.adminProducts,
+            page + 1,
+            pageSize,
+            categoryFilter,
+            stockStatusFilter,
+            appliedSearch,
+        ],
+        queryFn: () =>
+            adminApi.getAdminProducts({
+                page: page + 1,
+                limit: pageSize,
+                categoryId: categoryFilter || undefined,
+                stockStatus: stockStatusFilter,
+                keyword: appliedSearch || undefined,
+            }),
+        placeholderData: (prev) => prev,
     });
 
-    const allItems = productsData?.items ?? [];
-
-    const filteredItems = useMemo(() => {
-        if (!searchText.trim()) return allItems;
-        return allItems.filter(
-            (item) =>
-                matchesIgnoringAccents(item.name, searchText) ||
-                matchesIgnoringAccents(String(item.id), searchText) ||
-                matchesIgnoringAccents(item.category.name, searchText) ||
-                matchesIgnoringAccents(item.price, searchText),
-        );
-    }, [allItems, searchText]);
-
-    const pageCount = Math.max(1, Math.ceil(filteredItems.length / pageSize));
+    const pagedItems = productsData?.items ?? [];
+    const totalItems = productsData?.totalItems ?? 0;
+    const pageCount = Math.max(1, productsData?.totalPages ?? 1);
     const safePage = Math.min(page, pageCount - 1);
-    const pagedItems = filteredItems.slice(safePage * pageSize, (safePage + 1) * pageSize);
 
     const resetForm = () => {
         setForm({
@@ -113,6 +165,13 @@ export default function AdminProductsPage() {
         setForm((prev) => ({ ...prev, imagePreview: objectUrl }));
     };
 
+    const invalidateProductQueries = () => {
+        void queryClient.invalidateQueries({ queryKey: QUERY_KEYS.adminProducts });
+        void queryClient.invalidateQueries({ queryKey: QUERY_KEYS.adminInventoryProducts });
+        void queryClient.invalidateQueries({ queryKey: QUERY_KEYS.adminInventorySummary });
+        void queryClient.invalidateQueries({ queryKey: QUERY_KEYS.dashboard });
+    };
+
     const saveMutation = useMutation({
         mutationFn: async (mode: 'create' | 'update') => {
             if (!form.name.trim() || form.price === '' || !form.categoryId) {
@@ -152,8 +211,7 @@ export default function AdminProductsPage() {
             return catalogApi.updateProduct(form.id, payload);
         },
         onSuccess: (_res, mode) => {
-            void queryClient.invalidateQueries({ queryKey: QUERY_KEYS.adminProducts });
-            void queryClient.invalidateQueries({ queryKey: QUERY_KEYS.dashboard });
+            invalidateProductQueries();
             resetForm();
             showToast(
                 'success',
@@ -171,13 +229,30 @@ export default function AdminProductsPage() {
         },
     });
 
+    const toggleAvailableMutation = useMutation({
+        mutationFn: ({ id, available }: { id: number; available: boolean }) =>
+            catalogApi.updateProduct(id, { available }),
+        onSuccess: (updated) => {
+            invalidateProductQueries();
+            showToast(
+                'success',
+                `${updated.name} → ${updated.available ? 'Đang mở bán' : 'Đã tạm ẩn'}.`,
+            );
+        },
+        onError: (err: unknown) => {
+            showToast(
+                'error',
+                err instanceof ApiClientError ? err.message : 'Không thể đổi trạng thái bán.',
+            );
+        },
+    });
+
     const deleteMutation = useMutation({
         mutationFn: (id: number) => catalogApi.deleteProduct(id),
         onSuccess: () => {
-            void queryClient.invalidateQueries({ queryKey: QUERY_KEYS.adminProducts });
-            void queryClient.invalidateQueries({ queryKey: QUERY_KEYS.dashboard });
+            invalidateProductQueries();
             resetForm();
-            showToast('success', 'Xóa sản phẩm thành công!');
+            showToast('success', 'Đã chuyển sản phẩm sang trạng thái xóa mềm!');
         },
         onError: (err: unknown) => {
             const msg = err instanceof ApiClientError ? err.message : 'Lỗi xóa sản phẩm!';
@@ -204,7 +279,7 @@ export default function AdminProductsPage() {
                     </div>
                 </div>
 
-                <nav>
+                <nav className="d-flex flex-wrap justify-content-between align-items-center">
                     <div className="nav nav-tabs" id="nav-tab" role="tablist">
                         <a
                             href="#edit"
@@ -228,9 +303,27 @@ export default function AdminProductsPage() {
                                 setActiveTab('list');
                             }}
                         >
-                            LISTS
+                            LISTS ({totalItems})
                         </a>
                     </div>
+                    {activeTab === 'list' && (
+                        <div className="mb-1">
+                            <Link
+                                href="/admin/inventory"
+                                className="btn btn-sm btn-outline-warning mr-2"
+                            >
+                                <i className="fas fa-boxes mr-1"></i> Kho &amp; Khôi phục
+                            </Link>
+                            <button
+                                type="button"
+                                className="btn btn-sm btn-outline-success"
+                                disabled={pagedItems.length === 0}
+                                onClick={() => downloadProductsCsv(pagedItems)}
+                            >
+                                <i className="fas fa-file-csv mr-1"></i> Xuất CSV
+                            </button>
+                        </div>
+                    )}
                 </nav>
 
                 <div className="tab-content" id="nav-tabContent">
@@ -478,19 +571,75 @@ export default function AdminProductsPage() {
                         <div className="tab-pane fade show active" id="list" role="tabpanel">
                             <div className="row mx-0 bg-white">
                                 <div className="col-12 py-3">
-                                    <div className="d-flex justify-content-end mb-3">
-                                        <input
-                                            type="search"
-                                            className="form-control"
-                                            style={{ maxWidth: 280 }}
-                                            placeholder="Search products (không dấu)..."
-                                            value={searchText}
-                                            onChange={(e) => {
-                                                setSearchText(e.target.value);
+                                    <search>
+                                        <form
+                                            className="row mb-3"
+                                            onSubmit={(e) => {
+                                                e.preventDefault();
+                                                setAppliedSearch(searchText.trim());
                                                 setPage(0);
                                             }}
-                                        />
-                                    </div>
+                                        >
+                                            <div className="col-md-3 mb-2">
+                                                <select
+                                                    className="form-control form-control-sm"
+                                                    aria-label="Lọc danh mục sản phẩm"
+                                                    value={categoryFilter}
+                                                    onChange={(e) => {
+                                                        setCategoryFilter(e.target.value);
+                                                        setPage(0);
+                                                    }}
+                                                >
+                                                    <option value="">Tất cả danh mục</option>
+                                                    {cates.map((c) => (
+                                                        <option key={c.id} value={c.id}>
+                                                            {c.name}
+                                                        </option>
+                                                    ))}
+                                                </select>
+                                            </div>
+                                            <div className="col-md-3 mb-2">
+                                                <select
+                                                    className="form-control form-control-sm"
+                                                    aria-label="Lọc trạng thái tồn kho"
+                                                    value={stockStatusFilter}
+                                                    onChange={(e) => {
+                                                        setStockStatusFilter(
+                                                            e.target.value as
+                                                                'all' | 'low' | 'out' | 'hidden',
+                                                        );
+                                                        setPage(0);
+                                                    }}
+                                                >
+                                                    <option value="all">Tất cả sản phẩm</option>
+                                                    <option value="low">Sắp hết hàng</option>
+                                                    <option value="out">Hết hàng (= 0)</option>
+                                                    <option value="hidden">Đang tạm ẩn</option>
+                                                </select>
+                                            </div>
+                                            <div className="col-md-6 mb-2">
+                                                <div className="input-group input-group-sm">
+                                                    <input
+                                                        type="search"
+                                                        className="form-control"
+                                                        placeholder="Tìm toàn bộ kho theo tên (không dấu), ID, danh mục..."
+                                                        value={searchText}
+                                                        onChange={(e) =>
+                                                            setSearchText(e.target.value)
+                                                        }
+                                                    />
+                                                    <div className="input-group-append">
+                                                        <button
+                                                            type="submit"
+                                                            className="btn btn-primary"
+                                                        >
+                                                            Tìm
+                                                        </button>
+                                                    </div>
+                                                </div>
+                                            </div>
+                                        </form>
+                                    </search>
 
                                     <div
                                         className="table-responsive"
@@ -531,14 +680,24 @@ export default function AdminProductsPage() {
                                                             <td className="align-center">
                                                                 {item.id}
                                                             </td>
-                                                            <td className="align-center w-25">
+                                                            <td className="align-center w-25 font-weight-bold">
                                                                 {item.name}
                                                             </td>
                                                             <td className="align-center">
                                                                 {formatUsdPrice(item.price)}
                                                             </td>
-                                                            <td className="align-center">
-                                                                {item.quantity}
+                                                            <td className="align-center font-weight-bold">
+                                                                <span
+                                                                    className={
+                                                                        item.quantity <= 0
+                                                                            ? 'text-danger'
+                                                                            : item.quantity <= 5
+                                                                              ? 'text-warning'
+                                                                              : 'text-success'
+                                                                    }
+                                                                >
+                                                                    {item.quantity}
+                                                                </span>
                                                             </td>
                                                             <td className="align-center">
                                                                 {formatDdMmYyyy(item.createDate)}
@@ -552,13 +711,37 @@ export default function AdminProductsPage() {
                                                                     }}
                                                                     alt={item.name}
                                                                     loading="lazy"
+                                                                    onError={
+                                                                        handleProductImageError
+                                                                    }
                                                                 />
                                                             </td>
                                                             <td className="align-center">
                                                                 {item.category.name}
                                                             </td>
                                                             <td className="align-center">
-                                                                {item.available ? 'Yes' : 'No'}
+                                                                <button
+                                                                    type="button"
+                                                                    className={`btn btn-xs ${
+                                                                        item.available
+                                                                            ? 'btn-success'
+                                                                            : 'btn-secondary'
+                                                                    }`}
+                                                                    disabled={
+                                                                        toggleAvailableMutation.isPending
+                                                                    }
+                                                                    onClick={() =>
+                                                                        toggleAvailableMutation.mutate(
+                                                                            {
+                                                                                id: item.id,
+                                                                                available:
+                                                                                    !item.available,
+                                                                            },
+                                                                        )
+                                                                    }
+                                                                >
+                                                                    {item.available ? 'Yes' : 'No'}
+                                                                </button>
                                                             </td>
                                                             <td className="align-center">
                                                                 <div className="btn-group btn-group-xs">
@@ -597,6 +780,7 @@ export default function AdminProductsPage() {
                                         <button
                                             type="button"
                                             onClick={() => setPage(0)}
+                                            disabled={safePage === 0}
                                             className="btn btn-danger mr-1"
                                             aria-label="First page"
                                         >
@@ -604,9 +788,8 @@ export default function AdminProductsPage() {
                                         </button>
                                         <button
                                             type="button"
-                                            onClick={() =>
-                                                setPage((p) => (p - 1 < 0 ? pageCount - 1 : p - 1))
-                                            }
+                                            onClick={() => setPage((p) => Math.max(0, p - 1))}
+                                            disabled={safePage === 0}
                                             className="btn btn-primary mr-1"
                                             aria-label="Previous page"
                                         >
@@ -618,8 +801,9 @@ export default function AdminProductsPage() {
                                         <button
                                             type="button"
                                             onClick={() =>
-                                                setPage((p) => (p + 1 >= pageCount ? 0 : p + 1))
+                                                setPage((p) => Math.min(pageCount - 1, p + 1))
                                             }
+                                            disabled={safePage >= pageCount - 1}
                                             className="btn btn-primary mr-1"
                                             aria-label="Next page"
                                         >
@@ -628,6 +812,7 @@ export default function AdminProductsPage() {
                                         <button
                                             type="button"
                                             onClick={() => setPage(pageCount - 1)}
+                                            disabled={safePage >= pageCount - 1}
                                             className="btn btn-danger"
                                             aria-label="Last page"
                                         >
@@ -641,5 +826,13 @@ export default function AdminProductsPage() {
                 </div>
             </div>
         </div>
+    );
+}
+
+export default function AdminProductsPage() {
+    return (
+        <Suspense fallback={<div className="p-5 text-center text-muted">Đang tải sản phẩm...</div>}>
+            <AdminProductsContent />
+        </Suspense>
     );
 }
