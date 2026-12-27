@@ -51,6 +51,7 @@ export function toProductDto(product: ProductWithCategory): ProductDto {
             description: product.category.description,
         },
         createDate: product.createDate.toISOString().slice(0, 10),
+        deletedAt: product.deletedAt ? product.deletedAt.toISOString() : null,
         createdAt: product.createdAt.toISOString(),
         updatedAt: product.updatedAt.toISOString(),
     };

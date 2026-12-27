@@ -2,10 +2,12 @@
 
 import React from 'react';
 import { useQuery } from '@tanstack/react-query';
+import { PaginatedData, ProductDto } from '@webshop/contracts';
 import { catalogApi } from '../../services/catalog.service';
 import { HomeHeroBanner } from './HomeHeroBanner';
 import { HomeProductGrid } from './HomeProductGrid';
 import { HomeCatalogPagination } from './HomeCatalogPagination';
+import { normalizeHomeCatalogParams } from './catalog-params';
 
 const BRAND_LOGOS = [
     '/assets/img/brand/1.jpg',
@@ -20,22 +22,38 @@ export function HomeCatalogView({
     page0 = 0,
     size = 10,
     cid,
+    initialCatalogData,
+    initialQueryKey,
 }: {
     page0?: number;
     size?: number;
     cid?: string;
+    initialCatalogData?: PaginatedData<ProductDto>;
+    initialQueryKey?: string;
 }) {
-    const safePage0 = Number.isFinite(page0) && page0 >= 0 ? page0 : 0;
-    const safeSize = Number.isFinite(size) && size > 0 ? Math.min(size, 50) : 10;
+    const { safePage0, safeSize, normalizedCid } = normalizeHomeCatalogParams({
+        page0,
+        size,
+        cid,
+    });
+
+    const currentQueryKey = `${safePage0}:${safeSize}:${normalizedCid ?? 'all'}`;
+    const matchesInitialData =
+        Boolean(initialCatalogData) &&
+        (!initialQueryKey || initialQueryKey === currentQueryKey) &&
+        initialCatalogData?.page === safePage0 + 1 &&
+        initialCatalogData?.limit === safeSize;
 
     const { data, isLoading, isError, error, refetch } = useQuery({
-        queryKey: ['catalog', 'home-products', safePage0, safeSize, cid ?? 'all'],
+        queryKey: ['catalog', 'home-products', safePage0, safeSize, normalizedCid ?? 'all'],
         queryFn: () =>
             catalogApi.getProducts({
                 page: safePage0 + 1,
                 limit: safeSize,
-                categoryId: cid,
+                categoryId: normalizedCid,
             }),
+        initialData: matchesInitialData ? initialCatalogData : undefined,
+        staleTime: 30_000,
     });
 
     const items = data?.items ?? [];
@@ -43,10 +61,10 @@ export function HomeCatalogView({
 
     const buildPageHref = (targetPage0: number) => {
         const qs = new URLSearchParams();
-        if (cid) qs.set('cid', cid);
+        if (normalizedCid) qs.set('cid', normalizedCid);
         qs.set('page', String(targetPage0));
         qs.set('size', String(safeSize));
-        return `${cid ? '/index' : '/'}?${qs.toString()}`;
+        return `${normalizedCid ? '/index' : '/'}?${qs.toString()}`;
     };
 
     return (

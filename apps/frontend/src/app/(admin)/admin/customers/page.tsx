@@ -1,11 +1,11 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { UserDto } from '@webshop/contracts';
+import { RoleCode, UserDto } from '@webshop/contracts';
 import { adminApi } from '../../../../services/admin.service';
 import { catalogApi } from '../../../../services/catalog.service';
-import { QUERY_KEYS } from '../../../../hooks/use-shop-queries';
+import { QUERY_KEYS, useAuthSession } from '../../../../hooks/use-shop-queries';
 import { useToastStore } from '../../../../stores/toast.store';
 import { ApiClientError } from '../../../../lib/api-client';
 
@@ -15,6 +15,8 @@ interface CustomerFormState {
     password: string;
     fullname: string;
     email: string;
+    isActive: boolean;
+    requiresPasswordReset: boolean;
     avatarPreview: string;
     avatarMediaId: string | null;
 }
@@ -25,6 +27,8 @@ const DEFAULT_CUSTOMER_FORM = (): CustomerFormState => ({
     password: '',
     fullname: '',
     email: '',
+    isActive: true,
+    requiresPasswordReset: false,
     avatarPreview: '/assetss/img/avatar.jpg',
     avatarMediaId: null,
 });
@@ -32,22 +36,44 @@ const DEFAULT_CUSTOMER_FORM = (): CustomerFormState => ({
 export default function AdminCustomersPage() {
     const queryClient = useQueryClient();
     const showToast = useToastStore((s) => s.showToast);
+    const { data: session } = useAuthSession();
+    const isAdmin = Boolean(session?.user?.roles.includes(RoleCode.ADMIN));
 
     const [activeTab, setActiveTab] = useState<'edit' | 'list'>('list');
     const [form, setForm] = useState<CustomerFormState>(DEFAULT_CUSTOMER_FORM);
     const [selectedFile, setSelectedFile] = useState<File | null>(null);
+    const [statusFilter, setStatusFilter] = useState<'all' | 'active' | 'locked' | 'deleted'>(
+        'all',
+    );
+    const [searchText, setSearchText] = useState('');
+    const [appliedSearch, setAppliedSearch] = useState('');
     const [page, setPage] = useState(0);
     const pageSize = 10;
 
+    useEffect(() => {
+        const t = setTimeout(() => {
+            setAppliedSearch(searchText.trim());
+            setPage(0);
+        }, 250);
+        return () => clearTimeout(t);
+    }, [searchText]);
+
     const { data, isLoading } = useQuery({
-        queryKey: QUERY_KEYS.adminUsers,
-        queryFn: () => adminApi.getUsers({ page: 1, limit: 200 }),
+        queryKey: [...QUERY_KEYS.adminUsers, page + 1, pageSize, statusFilter, appliedSearch],
+        queryFn: () =>
+            adminApi.getUsers({
+                page: page + 1,
+                limit: pageSize,
+                status: statusFilter,
+                search: appliedSearch || undefined,
+            }),
+        placeholderData: (prev) => prev,
     });
 
     const items = data?.items ?? [];
-    const pageCount = Math.max(1, Math.ceil(items.length / pageSize));
+    const totalItems = data?.totalItems ?? 0;
+    const pageCount = Math.max(1, data?.totalPages ?? 1);
     const safePage = Math.min(page, pageCount - 1);
-    const pagedItems = items.slice(safePage * pageSize, (safePage + 1) * pageSize);
 
     const resetForm = () => {
         setForm(DEFAULT_CUSTOMER_FORM());
@@ -61,6 +87,8 @@ export default function AdminCustomersPage() {
             password: '',
             fullname: user.fullname,
             email: user.email,
+            isActive: user.isActive,
+            requiresPasswordReset: user.requiresPasswordReset,
             avatarPreview: user.avatarUrl,
             avatarMediaId: user.avatarMediaId,
         });
@@ -77,6 +105,12 @@ export default function AdminCustomersPage() {
         }
         setSelectedFile(file);
         setForm((p) => ({ ...p, avatarPreview: URL.createObjectURL(file) }));
+    };
+
+    const invalidateCustomerQueries = () => {
+        void queryClient.invalidateQueries({ queryKey: QUERY_KEYS.adminUsers });
+        void queryClient.invalidateQueries({ queryKey: QUERY_KEYS.dashboard });
+        void queryClient.invalidateQueries({ queryKey: QUERY_KEYS.adminAuditLogs });
     };
 
     const saveMutation = useMutation({
@@ -113,12 +147,17 @@ export default function AdminCustomersPage() {
                 fullname: form.fullname.trim(),
                 email: form.email.trim(),
                 avatarMediaId,
+                ...(isAdmin
+                    ? {
+                          isActive: form.isActive,
+                          requiresPasswordReset: form.requiresPasswordReset,
+                      }
+                    : {}),
                 ...(form.password.trim() ? { password: form.password } : {}),
             });
         },
         onSuccess: (_res, mode) => {
-            void queryClient.invalidateQueries({ queryKey: QUERY_KEYS.adminUsers });
-            void queryClient.invalidateQueries({ queryKey: QUERY_KEYS.dashboard });
+            invalidateCustomerQueries();
             resetForm();
             showToast(
                 'success',
@@ -136,17 +175,64 @@ export default function AdminCustomersPage() {
         },
     });
 
+    const toggleLockMutation = useMutation({
+        mutationFn: ({ id, nextActive }: { id: number; nextActive: boolean }) =>
+            adminApi.updateUser(id, { isActive: nextActive }),
+        onSuccess: (updated) => {
+            invalidateCustomerQueries();
+            showToast(
+                'success',
+                updated.isActive
+                    ? `Đã mở khóa tài khoản ${updated.username}.`
+                    : `Đã khóa tài khoản ${updated.username} và thu hồi phiên đăng nhập.`,
+            );
+        },
+        onError: (err: unknown) => {
+            showToast(
+                'error',
+                err instanceof ApiClientError ? err.message : 'Không thể đổi trạng thái tài khoản.',
+            );
+        },
+    });
+
     const deleteMutation = useMutation({
         mutationFn: (id: number) => adminApi.deleteUser(id),
         onSuccess: () => {
-            void queryClient.invalidateQueries({ queryKey: QUERY_KEYS.adminUsers });
-            void queryClient.invalidateQueries({ queryKey: QUERY_KEYS.dashboard });
+            invalidateCustomerQueries();
             resetForm();
-            showToast('success', 'Xóa tài khoản thành công!');
+            showToast('success', 'Đã xóa mềm tài khoản (lịch sử đơn hàng được bảo toàn)!');
         },
         onError: (err: unknown) => {
             const msg = err instanceof ApiClientError ? err.message : 'Lỗi xóa tài khoản!';
             showToast('error', msg);
+        },
+    });
+
+    const restoreMutation = useMutation({
+        mutationFn: (id: number) => adminApi.restoreUser(id),
+        onSuccess: (restored) => {
+            invalidateCustomerQueries();
+            showToast('success', `Đã khôi phục tài khoản ${restored.username}!`);
+        },
+        onError: (err: unknown) => {
+            showToast(
+                'error',
+                err instanceof ApiClientError ? err.message : 'Không thể khôi phục tài khoản.',
+            );
+        },
+    });
+
+    const revokeSessionsMutation = useMutation({
+        mutationFn: (id: number) => adminApi.revokeUserSessions(id),
+        onSuccess: () => {
+            invalidateCustomerQueries();
+            showToast('success', 'Đã đăng xuất toàn bộ phiên hoạt động của tài khoản!');
+        },
+        onError: (err: unknown) => {
+            showToast(
+                'error',
+                err instanceof ApiClientError ? err.message : 'Không thể thu hồi phiên đăng nhập.',
+            );
         },
     });
 
@@ -193,7 +279,7 @@ export default function AdminCustomersPage() {
                                 setActiveTab('list');
                             }}
                         >
-                            LISTS
+                            LISTS ({totalItems})
                         </a>
                     </div>
                 </nav>
@@ -320,6 +406,57 @@ export default function AdminCustomersPage() {
                                                 </label>
                                             </div>
                                         </div>
+
+                                        {isAdmin && form.id && (
+                                            <div className="border rounded p-3 bg-light mt-2">
+                                                <div className="small font-weight-bold text-danger mb-2">
+                                                    KIỂM SOÁT NGOẠI LỆ TÀI KHOẢN (ADMIN)
+                                                </div>
+                                                <div className="custom-control custom-checkbox mb-2">
+                                                    <input
+                                                        type="checkbox"
+                                                        className="custom-control-input"
+                                                        id="cust-active"
+                                                        checked={form.isActive}
+                                                        onChange={(e) =>
+                                                            setForm((p) => ({
+                                                                ...p,
+                                                                isActive: e.target.checked,
+                                                            }))
+                                                        }
+                                                    />
+                                                    <label
+                                                        className="custom-control-label"
+                                                        htmlFor="cust-active"
+                                                    >
+                                                        Tài khoản đang hoạt động (bỏ chọn để khóa
+                                                        tài khoản &amp; ngắt phiên)
+                                                    </label>
+                                                </div>
+                                                <div className="custom-control custom-checkbox">
+                                                    <input
+                                                        type="checkbox"
+                                                        className="custom-control-input"
+                                                        id="cust-force-reset"
+                                                        checked={form.requiresPasswordReset}
+                                                        onChange={(e) =>
+                                                            setForm((p) => ({
+                                                                ...p,
+                                                                requiresPasswordReset:
+                                                                    e.target.checked,
+                                                            }))
+                                                        }
+                                                    />
+                                                    <label
+                                                        className="custom-control-label"
+                                                        htmlFor="cust-force-reset"
+                                                    >
+                                                        Bắt buộc đặt lại mật khẩu
+                                                        (requiresPasswordReset)
+                                                    </label>
+                                                </div>
+                                            </div>
+                                        )}
                                     </form>
                                 </div>
                             </div>
@@ -328,7 +465,7 @@ export default function AdminCustomersPage() {
                                 <button
                                     type="button"
                                     onClick={() => saveMutation.mutate('create')}
-                                    disabled={saveMutation.isPending}
+                                    disabled={saveMutation.isPending || !isAdmin}
                                     className="btn btn-primary mr-1"
                                 >
                                     <i className="fas fa-plus mr-1"></i> Create
@@ -336,15 +473,26 @@ export default function AdminCustomersPage() {
                                 <button
                                     type="button"
                                     onClick={() => saveMutation.mutate('update')}
-                                    disabled={saveMutation.isPending || !form.id}
+                                    disabled={saveMutation.isPending || !form.id || !isAdmin}
                                     className="btn btn-success mr-1"
                                 >
                                     <i className="far fa-save mr-1"></i> Update
                                 </button>
+                                {isAdmin && form.id && (
+                                    <button
+                                        type="button"
+                                        onClick={() => revokeSessionsMutation.mutate(form.id!)}
+                                        disabled={revokeSessionsMutation.isPending}
+                                        className="btn btn-warning mr-1"
+                                    >
+                                        <i className="fas fa-sign-out-alt mr-1"></i> Ngắt tất cả
+                                        phiên
+                                    </button>
+                                )}
                                 <button
                                     type="button"
                                     onClick={() => form.id && deleteMutation.mutate(form.id)}
-                                    disabled={deleteMutation.isPending || !form.id}
+                                    disabled={deleteMutation.isPending || !form.id || !isAdmin}
                                     className="btn btn-danger mr-1"
                                 >
                                     <i className="fas fa-trash mr-1"></i> Delete
@@ -362,6 +510,65 @@ export default function AdminCustomersPage() {
                         <div className="tab-pane fade show active" id="list" role="tabpanel">
                             <div className="row mx-0 bg-white">
                                 <div className="col-12 py-3">
+                                    <search>
+                                        <form
+                                            className="row mb-3"
+                                            onSubmit={(e) => {
+                                                e.preventDefault();
+                                                setAppliedSearch(searchText.trim());
+                                                setPage(0);
+                                            }}
+                                        >
+                                            <div className="col-md-4 mb-2">
+                                                <select
+                                                    className="form-control form-control-sm"
+                                                    aria-label="Lọc trạng thái tài khoản"
+                                                    value={statusFilter}
+                                                    onChange={(e) => {
+                                                        setStatusFilter(
+                                                            e.target.value as
+                                                                | 'all'
+                                                                | 'active'
+                                                                | 'locked'
+                                                                | 'deleted',
+                                                        );
+                                                        setPage(0);
+                                                    }}
+                                                >
+                                                    <option value="all">
+                                                        Tất cả tài khoản hiện có
+                                                    </option>
+                                                    <option value="active">Đang hoạt động</option>
+                                                    <option value="locked">Đang bị khóa</option>
+                                                    <option value="deleted">
+                                                        Đã xóa mềm (Khôi phục)
+                                                    </option>
+                                                </select>
+                                            </div>
+                                            <div className="col-md-8 mb-2">
+                                                <div className="input-group input-group-sm">
+                                                    <input
+                                                        type="search"
+                                                        className="form-control"
+                                                        placeholder="Tìm theo username, họ tên hoặc email..."
+                                                        value={searchText}
+                                                        onChange={(e) =>
+                                                            setSearchText(e.target.value)
+                                                        }
+                                                    />
+                                                    <div className="input-group-append">
+                                                        <button
+                                                            type="submit"
+                                                            className="btn btn-primary"
+                                                        >
+                                                            Tìm
+                                                        </button>
+                                                    </div>
+                                                </div>
+                                            </div>
+                                        </form>
+                                    </search>
+
                                     <div
                                         className="table-responsive"
                                         role="region"
@@ -372,9 +579,10 @@ export default function AdminCustomersPage() {
                                             <thead>
                                                 <tr>
                                                     <th>Username</th>
-                                                    <th>Password</th>
                                                     <th>Fullname</th>
                                                     <th>Email</th>
+                                                    <th>Roles</th>
+                                                    <th>Trạng thái</th>
                                                     <th>Photo</th>
                                                     <th>#</th>
                                                 </tr>
@@ -382,24 +590,69 @@ export default function AdminCustomersPage() {
                                             <tbody>
                                                 {isLoading ? (
                                                     <tr>
-                                                        <td colSpan={6} className="text-center">
+                                                        <td colSpan={7} className="text-center">
                                                             Loading customers...
                                                         </td>
                                                     </tr>
+                                                ) : items.length === 0 ? (
+                                                    <tr>
+                                                        <td
+                                                            colSpan={7}
+                                                            className="text-center text-muted"
+                                                        >
+                                                            Không có tài khoản phù hợp bộ lọc.
+                                                        </td>
+                                                    </tr>
                                                 ) : (
-                                                    pagedItems.map((item) => (
+                                                    items.map((item) => (
                                                         <tr key={item.id}>
-                                                            <td className="align-center">
+                                                            <td className="align-center font-weight-bold">
                                                                 {item.username}
-                                                            </td>
-                                                            <td className="align-center text-muted">
-                                                                ••••••••
                                                             </td>
                                                             <td className="align-center">
                                                                 {item.fullname}
                                                             </td>
                                                             <td className="align-center">
                                                                 {item.email}
+                                                            </td>
+                                                            <td className="align-center">
+                                                                {item.roles.map((r) => (
+                                                                    <span
+                                                                        key={r}
+                                                                        className={`badge mr-1 ${
+                                                                            r === RoleCode.ADMIN
+                                                                                ? 'badge-danger'
+                                                                                : r ===
+                                                                                    RoleCode.STAFF
+                                                                                  ? 'badge-info'
+                                                                                  : 'badge-secondary'
+                                                                        }`}
+                                                                    >
+                                                                        {r}
+                                                                    </span>
+                                                                ))}
+                                                            </td>
+                                                            <td className="align-center">
+                                                                {item.deletedAt ? (
+                                                                    <span className="badge badge-dark">
+                                                                        Đã xóa mềm
+                                                                    </span>
+                                                                ) : item.isActive ? (
+                                                                    <span className="badge badge-success">
+                                                                        Hoạt động
+                                                                    </span>
+                                                                ) : (
+                                                                    <span className="badge badge-warning">
+                                                                        Đã khóa
+                                                                    </span>
+                                                                )}
+                                                                {item.requiresPasswordReset && (
+                                                                    <div className="mt-1">
+                                                                        <span className="badge badge-info">
+                                                                            Cần đổi MK
+                                                                        </span>
+                                                                    </div>
+                                                                )}
                                                             </td>
                                                             <td className="align-center">
                                                                 <img
@@ -414,30 +667,91 @@ export default function AdminCustomersPage() {
                                                                 />
                                                             </td>
                                                             <td className="align-center">
-                                                                <div className="btn-group btn-group-xs">
+                                                                {item.deletedAt ? (
                                                                     <button
                                                                         type="button"
-                                                                        aria-label={`Edit ${item.username}`}
-                                                                        onClick={() =>
-                                                                            handleEdit(item)
+                                                                        className="btn btn-xs btn-success"
+                                                                        disabled={
+                                                                            !isAdmin ||
+                                                                            restoreMutation.isPending
                                                                         }
-                                                                        className="btn btn-icon mr-1"
-                                                                    >
-                                                                        <i className="fa fa-xs fa-pen"></i>
-                                                                    </button>
-                                                                    <button
-                                                                        type="button"
-                                                                        aria-label={`Delete ${item.username}`}
                                                                         onClick={() =>
-                                                                            deleteMutation.mutate(
+                                                                            restoreMutation.mutate(
                                                                                 item.id,
                                                                             )
                                                                         }
-                                                                        className="btn btn-danger"
                                                                     >
-                                                                        <i className="fa fa-xs fa-times"></i>
+                                                                        <i className="fas fa-undo mr-1"></i>
+                                                                        Khôi phục
                                                                     </button>
-                                                                </div>
+                                                                ) : (
+                                                                    <div className="btn-group btn-group-xs">
+                                                                        <button
+                                                                            type="button"
+                                                                            aria-label={`Edit ${item.username}`}
+                                                                            onClick={() =>
+                                                                                handleEdit(item)
+                                                                            }
+                                                                            className="btn btn-icon mr-1"
+                                                                        >
+                                                                            <i className="fa fa-xs fa-pen"></i>
+                                                                        </button>
+                                                                        {isAdmin && (
+                                                                            <button
+                                                                                type="button"
+                                                                                aria-label={
+                                                                                    item.isActive
+                                                                                        ? `Lock ${item.username}`
+                                                                                        : `Unlock ${item.username}`
+                                                                                }
+                                                                                title={
+                                                                                    item.isActive
+                                                                                        ? 'Khóa tài khoản'
+                                                                                        : 'Mở khóa tài khoản'
+                                                                                }
+                                                                                disabled={
+                                                                                    toggleLockMutation.isPending
+                                                                                }
+                                                                                onClick={() =>
+                                                                                    toggleLockMutation.mutate(
+                                                                                        {
+                                                                                            id: item.id,
+                                                                                            nextActive:
+                                                                                                !item.isActive,
+                                                                                        },
+                                                                                    )
+                                                                                }
+                                                                                className={`btn mr-1 ${
+                                                                                    item.isActive
+                                                                                        ? 'btn-warning'
+                                                                                        : 'btn-success'
+                                                                                }`}
+                                                                            >
+                                                                                <i
+                                                                                    className={`fa fa-xs ${
+                                                                                        item.isActive
+                                                                                            ? 'fa-lock'
+                                                                                            : 'fa-unlock'
+                                                                                    }`}
+                                                                                ></i>
+                                                                            </button>
+                                                                        )}
+                                                                        {isAdmin && (
+                                                                            <button
+                                                                                type="button"
+                                                                                aria-label={`Delete ${item.username}`}
+                                                                                onClick={() =>
+                                                                                    deleteMutation.mutate(
+                                                                                        item.id,
+                                                                                    )
+                                                                                }
+                                                                                className="btn btn-danger"
+                                                                            >
+                                                                                <i className="fa fa-xs fa-times"></i>
+                                                                            </button>
+                                                                        )}
+                                                                    </div>
+                                                                )}
                                                             </td>
                                                         </tr>
                                                     ))
@@ -452,6 +766,7 @@ export default function AdminCustomersPage() {
                                 <button
                                     type="button"
                                     onClick={() => setPage(0)}
+                                    disabled={safePage === 0}
                                     className="btn btn-danger mr-1"
                                     aria-label="First page"
                                 >
@@ -459,9 +774,8 @@ export default function AdminCustomersPage() {
                                 </button>
                                 <button
                                     type="button"
-                                    onClick={() =>
-                                        setPage((p) => (p - 1 < 0 ? pageCount - 1 : p - 1))
-                                    }
+                                    onClick={() => setPage((p) => Math.max(0, p - 1))}
+                                    disabled={safePage === 0}
                                     className="btn btn-primary mr-1"
                                     aria-label="Previous page"
                                 >
@@ -472,7 +786,8 @@ export default function AdminCustomersPage() {
                                 </button>
                                 <button
                                     type="button"
-                                    onClick={() => setPage((p) => (p + 1 >= pageCount ? 0 : p + 1))}
+                                    onClick={() => setPage((p) => Math.min(pageCount - 1, p + 1))}
+                                    disabled={safePage >= pageCount - 1}
                                     className="btn btn-primary mr-1"
                                     aria-label="Next page"
                                 >
@@ -481,6 +796,7 @@ export default function AdminCustomersPage() {
                                 <button
                                     type="button"
                                     onClick={() => setPage(pageCount - 1)}
+                                    disabled={safePage >= pageCount - 1}
                                     className="btn btn-danger"
                                     aria-label="Last page"
                                 >

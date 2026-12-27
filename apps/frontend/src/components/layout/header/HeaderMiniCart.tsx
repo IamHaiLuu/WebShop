@@ -4,7 +4,7 @@ import React, { useId, useRef, useState } from 'react';
 import Link from 'next/link';
 import { CartItemDto } from '@webshop/contracts';
 import { formatUsdPrice } from '@webshop/shared-utils';
-import { resolveBackendThumbnailUrl } from '../../../lib/media-url';
+import { handleProductImageError, resolveBackendThumbnailUrl } from '../../../lib/media-url';
 
 export function HeaderMiniCart({
     cartCount,
@@ -78,6 +78,7 @@ export function HeaderMiniCart({
                                 height={64}
                                 loading="lazy"
                                 decoding="async"
+                                onError={handleProductImageError}
                             />
                         </div>
                         <div className="content">

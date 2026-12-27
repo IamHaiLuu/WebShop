@@ -20,7 +20,7 @@ import {
     ORDERS_REPOSITORY,
     type OrdersRepository,
 } from '../../domain/repositories/orders.repository';
-import { ConfirmOrderRefundDto, CreateCheckoutDto } from '../dto/orders.dto';
+import { AdminOverrideOrderDto, ConfirmOrderRefundDto, CreateCheckoutDto } from '../dto/orders.dto';
 
 @Injectable()
 export class OrdersService {
@@ -188,14 +188,20 @@ export class OrdersService {
         limit?: number;
         paymentStatus?: PaymentStatus;
         orderStatus?: OrderStatus;
+        search?: string;
     }): Promise<PaginatedData<OrderDto>> {
-        const page = Math.max(1, params.page ?? 1);
-        const limit = Math.min(100, Math.max(1, params.limit ?? 20));
+        const page = Math.max(1, Number.isFinite(params.page) ? Number(params.page) : 1);
+        const limit = Math.min(
+            100,
+            Math.max(1, Number.isFinite(params.limit) ? Number(params.limit) : 20),
+        );
+        const search = params.search?.trim() || undefined;
         const { items, totalItems } = await this.ordersRepo.findAllPaginated({
             page,
             limit,
             paymentStatus: params.paymentStatus,
             orderStatus: params.orderStatus,
+            search,
         });
 
         return {
@@ -231,5 +237,34 @@ export class OrdersService {
             ipAddress,
         });
         return updated;
+    }
+
+    async adminOverrideOrder(
+        orderId: number,
+        dto: AdminOverrideOrderDto,
+        actor: AuthenticatedSessionUser,
+        ipAddress?: string,
+    ): Promise<OrderDto> {
+        const result = await this.ordersRepo.adminOverrideOrder(orderId, dto, actor.userId);
+        await Promise.all([
+            this.productsService.invalidateProductCaches(),
+            this.redis.invalidateByPrefix('cache:dashboard:'),
+        ]);
+        await this.auditLogs.record({
+            actorUserId: actor.userId,
+            action: 'ADMIN_ORDER_OVERRIDE',
+            entityType: 'Order',
+            entityId: orderId,
+            metadata: {
+                orderCode: result.order.orderCode,
+                overrideReason: dto.overrideReason.trim(),
+                inventoryAction: dto.inventoryAction ?? 'NONE',
+                inventoryChanged: result.inventoryChanged,
+                before: result.before,
+                after: result.after,
+            },
+            ipAddress,
+        });
+        return result.order;
     }
 }

@@ -12,6 +12,7 @@
         "typecheck": "pnpm -r typecheck",
         "test": "pnpm --filter @webshop/backend test",
         "test:404": "node scripts/test-frontend-404.mjs",
+        "test:e2e": "node scripts/test-browser-e2e.mjs",
         "format": "prettier --write .",
         "format:check": "prettier --check .",
         "db:generate": "pnpm --filter @webshop/backend prisma:generate",

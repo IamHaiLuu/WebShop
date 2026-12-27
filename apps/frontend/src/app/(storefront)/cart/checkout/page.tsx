@@ -1,138 +1,34 @@
 'use client';
 
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React from 'react';
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
-import { useQueryClient } from '@tanstack/react-query';
-import {
-    calculateCheckoutPricing,
-    convertUsdToVnpayAmounts,
-    formatUsdPrice,
-    formatVndAmount,
-} from '@webshop/shared-utils';
-import { QUERY_KEYS, useAuthSession, useCart } from '../../../../hooks/use-shop-queries';
-import { resolveBackendThumbnailUrl } from '../../../../lib/media-url';
-import { shoppingApi } from '../../../../services/shopping.service';
-import { useToastStore } from '../../../../stores/toast.store';
-import { ApiClientError } from '../../../../lib/api-client';
-
-function createCheckoutIdempotencyKey(): string {
-    if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
-        return `ws-chk-${crypto.randomUUID()}`;
-    }
-    return `ws-chk-${Date.now()}-${Math.random().toString(36).slice(2, 12)}`;
-}
+import { formatUsdPrice, formatVndAmount } from '@webshop/shared-utils';
+import { handleProductImageError, resolveBackendThumbnailUrl } from '../../../../lib/media-url';
+import { useCheckoutController } from '../../../../features/checkout/useCheckoutController';
 
 export default function CheckoutPage() {
-    const router = useRouter();
-    const queryClient = useQueryClient();
-    const showToast = useToastStore((s) => s.showToast);
-
-    const { data: session, isLoading: sessionLoading } = useAuthSession();
-    const isAuthenticated = Boolean(session?.authenticated && session.user);
-    const { data: cart, isLoading: cartLoading } = useCart(isAuthenticated);
-
-    const [address, setAddress] = useState('');
-    const [country, setCountry] = useState('Vietnam');
-    const [postalCode, setPostalCode] = useState('');
-    const [isSubmitting, setIsSubmitting] = useState(false);
-    const [priceChangedNotice, setPriceChangedNotice] = useState<string | null>(null);
-    const idempotencyKeyRef = useRef<string>(createCheckoutIdempotencyKey());
-
-    useEffect(() => {
-        if (!sessionLoading && !isAuthenticated) {
-            router.replace('/auth/login/form');
-        }
-    }, [sessionLoading, isAuthenticated, router]);
-
-    const items = cart?.items ?? [];
-    const cartSubtotalUsd = cart?.totalAmount ?? '0.00';
-
-    const pricing = useMemo(
-        () =>
-            calculateCheckoutPricing(cartSubtotalUsd, country, {
-                exchangeRateUsdToVnd: session?.checkoutConfig?.exchangeRateUsdToVnd ?? 25000,
-                domesticShippingFeeUsd: session?.checkoutConfig?.domesticShippingFeeUsd ?? '0.00',
-                internationalShippingFeeUsd:
-                    session?.checkoutConfig?.internationalShippingFeeUsd ?? '15.00',
-            }),
-        [
-            cartSubtotalUsd,
-            country,
-            session?.checkoutConfig?.exchangeRateUsdToVnd,
-            session?.checkoutConfig?.domesticShippingFeeUsd,
-            session?.checkoutConfig?.internationalShippingFeeUsd,
-        ],
-    );
-
-    useEffect(() => {
-        idempotencyKeyRef.current = createCheckoutIdempotencyKey();
-    }, [pricing.totalUsd]);
+    const {
+        session,
+        sessionLoading,
+        isAuthenticated,
+        cartLoading,
+        items,
+        quote,
+        address,
+        country,
+        postalCode,
+        setAddress,
+        setCountry,
+        setPostalCode,
+        isSubmitting,
+        priceChangedNotice,
+        todayFormatted,
+        submitCheckout,
+    } = useCheckoutController();
 
     if (sessionLoading || !isAuthenticated || !session?.user) {
         return <div className="container py-5 text-center">Đang kiểm tra phiên đăng nhập...</div>;
     }
-
-    const todayFormatted = new Date().toLocaleDateString('en-GB').replace(/\//g, '-');
-
-    const handlePurchase = async (confirmPriceChange = false) => {
-        if (isSubmitting) {
-            return;
-        }
-        if (items.length === 0) {
-            showToast('warning', 'Giỏ hàng trống!');
-            return;
-        }
-        if (!address.trim() || address.trim().length < 3) {
-            showToast('warning', 'Vui lòng nhập địa chỉ giao hàng!');
-            return;
-        }
-
-        setIsSubmitting(true);
-        setPriceChangedNotice(null);
-        const attemptKey = idempotencyKeyRef.current;
-        try {
-            const result = await shoppingApi.checkout(
-                {
-                    address: address.trim(),
-                    country,
-                    postalCode: postalCode.trim(),
-                    confirmPriceChange,
-                    expectedTotalUsd: pricing.totalUsd,
-                    idempotencyKey: attemptKey,
-                },
-                attemptKey,
-            );
-
-            await queryClient.invalidateQueries({ queryKey: QUERY_KEYS.cart });
-            await queryClient.invalidateQueries({ queryKey: QUERY_KEYS.myOrders });
-
-            if (result.paymentUrl.startsWith('http')) {
-                window.location.href = result.paymentUrl;
-            } else {
-                router.push(result.paymentUrl);
-            }
-        } catch (err) {
-            if (err instanceof ApiClientError && err.statusCode === 409) {
-                idempotencyKeyRef.current = createCheckoutIdempotencyKey();
-                await queryClient.invalidateQueries({ queryKey: QUERY_KEYS.cart });
-                setPriceChangedNotice(err.message);
-            } else {
-                if (
-                    err instanceof ApiClientError &&
-                    err.statusCode >= 400 &&
-                    err.statusCode < 500
-                ) {
-                    idempotencyKeyRef.current = createCheckoutIdempotencyKey();
-                }
-                const msg =
-                    err instanceof ApiClientError ? err.message : 'Lỗi tạo đơn hàng thanh toán';
-                showToast('error', msg);
-            }
-        } finally {
-            setIsSubmitting(false);
-        }
-    };
 
     return (
         <section className="product-area product-information-area">
@@ -161,7 +57,7 @@ export default function CheckoutPage() {
                                     action="/api/v1/orders/checkout"
                                     onSubmit={(e) => {
                                         e.preventDefault();
-                                        void handlePurchase(false);
+                                        void submitCheckout(false);
                                     }}
                                 >
                                     <h4 className="title">Shipping address</h4>
@@ -173,11 +69,10 @@ export default function CheckoutPage() {
                                                 type="button"
                                                 className="btn btn-sm btn-dark"
                                                 disabled={isSubmitting}
-                                                onClick={() => void handlePurchase(true)}
+                                                onClick={() => void submitCheckout(true)}
                                             >
-                                                Xác nhận giá mới (
-                                                {formatVndAmount(pricing.totalVnd)}) và tiếp tục
-                                                thanh toán
+                                                Xác nhận giá mới ({formatVndAmount(quote.totalVnd)})
+                                                và tiếp tục thanh toán
                                             </button>
                                         </div>
                                     )}
@@ -242,11 +137,7 @@ export default function CheckoutPage() {
                                                     placeholder="address"
                                                     autoComplete="street-address"
                                                     value={address}
-                                                    onChange={(e) => {
-                                                        setAddress(e.target.value);
-                                                        idempotencyKeyRef.current =
-                                                            createCheckoutIdempotencyKey();
-                                                    }}
+                                                    onChange={(e) => setAddress(e.target.value)}
                                                     required
                                                 />
                                                 <label htmlFor="checkout-address">Address</label>
@@ -261,11 +152,7 @@ export default function CheckoutPage() {
                                                     className="form-select form-control"
                                                     autoComplete="country-name"
                                                     value={country}
-                                                    onChange={(e) => {
-                                                        setCountry(e.target.value);
-                                                        idempotencyKeyRef.current =
-                                                            createCheckoutIdempotencyKey();
-                                                    }}
+                                                    onChange={(e) => setCountry(e.target.value)}
                                                 >
                                                     <option value="Vietnam">Vietnam</option>
                                                     <option value="Singapore">Singapore</option>
@@ -290,11 +177,7 @@ export default function CheckoutPage() {
                                                     placeholder="Postal code"
                                                     autoComplete="postal-code"
                                                     value={postalCode}
-                                                    onChange={(e) => {
-                                                        setPostalCode(e.target.value);
-                                                        idempotencyKeyRef.current =
-                                                            createCheckoutIdempotencyKey();
-                                                    }}
+                                                    onChange={(e) => setPostalCode(e.target.value)}
                                                 />
                                                 <label htmlFor="checkout-postal">Postal code</label>
                                             </div>
@@ -313,7 +196,7 @@ export default function CheckoutPage() {
                                                 >
                                                     {isSubmitting
                                                         ? 'Đang xử lý...'
-                                                        : `Thanh toán VNPAY (${formatVndAmount(pricing.totalVnd)})`}
+                                                        : `Thanh toán VNPAY (${formatVndAmount(quote.totalVnd)})`}
                                                 </button>
                                                 <Link className="btn-return ms-3" href="/cart/view">
                                                     Return to cart
@@ -328,53 +211,41 @@ export default function CheckoutPage() {
                         <div className="col-lg-5">
                             <div className="shipping-cart-subtotal-wrapper">
                                 <div className="shipping-cart-subtotal">
-                                    {items.map((item) => {
-                                        const lineVnd = convertUsdToVnpayAmounts(
-                                            item.subtotal,
-                                            pricing.exchangeRateUsdToVnd,
-                                        ).amountVnd;
-                                        return (
-                                            <div
-                                                className="shipping-cart-item"
-                                                key={item.productId}
-                                            >
-                                                <div className="thumb">
-                                                    <img
-                                                        src={resolveBackendThumbnailUrl(
-                                                            item.product,
-                                                        )}
-                                                        alt={item.product.name}
-                                                        width={64}
-                                                        height={64}
-                                                        loading="lazy"
-                                                        decoding="async"
-                                                    />
-                                                    <span className="quantity">
-                                                        {item.quantity}
-                                                    </span>
-                                                </div>
-                                                <div className="content">
-                                                    <h4 className="title">{item.product.name}</h4>
-                                                    <span className="info">
-                                                        {formatUsdPrice(item.unitPrice)} ×{' '}
-                                                        {item.quantity}
-                                                    </span>
-                                                    <span className="price">
-                                                        {formatVndAmount(lineVnd)}
-                                                    </span>
-                                                </div>
+                                    {quote.lineItemsVnd.map(({ item, lineAmountVnd }) => (
+                                        <div className="shipping-cart-item" key={item.productId}>
+                                            <div className="thumb">
+                                                <img
+                                                    src={resolveBackendThumbnailUrl(item.product)}
+                                                    alt={item.product.name}
+                                                    width={64}
+                                                    height={64}
+                                                    loading="lazy"
+                                                    decoding="async"
+                                                    onError={handleProductImageError}
+                                                />
+                                                <span className="quantity">{item.quantity}</span>
                                             </div>
-                                        );
-                                    })}
+                                            <div className="content">
+                                                <h4 className="title">{item.product.name}</h4>
+                                                <span className="info">
+                                                    {formatUsdPrice(item.unitPrice)} ×{' '}
+                                                    {item.quantity}
+                                                </span>
+                                                <span className="price">
+                                                    {formatVndAmount(lineAmountVnd)}
+                                                </span>
+                                            </div>
+                                        </div>
+                                    ))}
 
                                     <div className="shipping-subtotal">
                                         <p>
                                             <span>
-                                                Tạm tính ({formatUsdPrice(pricing.subtotalUsd)})
+                                                Tạm tính ({formatUsdPrice(quote.subtotalUsd)})
                                             </span>
                                             <span>
                                                 <strong>
-                                                    {formatVndAmount(pricing.subtotalVnd)}
+                                                    {formatVndAmount(quote.subtotalVnd)}
                                                 </strong>
                                             </span>
                                         </p>
@@ -382,9 +253,9 @@ export default function CheckoutPage() {
                                             <span>Phí giao hàng ({country})</span>
                                             <span>
                                                 <strong>
-                                                    {pricing.shippingFeeVnd === 0
+                                                    {quote.shippingFeeVnd === 0
                                                         ? 'Miễn phí (0 VND)'
-                                                        : formatVndAmount(pricing.shippingFeeVnd)}
+                                                        : formatVndAmount(quote.shippingFeeVnd)}
                                                 </strong>
                                             </span>
                                         </p>
@@ -392,9 +263,7 @@ export default function CheckoutPage() {
                                             <span>Tỷ giá thanh toán VNPay</span>
                                             <span>
                                                 1 USD ={' '}
-                                                {pricing.exchangeRateUsdToVnd.toLocaleString(
-                                                    'vi-VN',
-                                                )}{' '}
+                                                {quote.exchangeRateUsdToVnd.toLocaleString('vi-VN')}{' '}
                                                 VND
                                             </span>
                                         </p>
@@ -405,11 +274,11 @@ export default function CheckoutPage() {
                                             <p className="total mb-0">Tổng thanh toán</p>
                                             <small className="text-muted">
                                                 Đã gồm phí giao hàng (
-                                                {formatUsdPrice(pricing.totalUsd)} USD)
+                                                {formatUsdPrice(quote.totalUsd)} USD)
                                             </small>
                                         </div>
                                         <p className="price mb-0">
-                                            {formatVndAmount(pricing.totalVnd)}
+                                            {formatVndAmount(quote.totalVnd)}
                                         </p>
                                     </div>
                                 </div>

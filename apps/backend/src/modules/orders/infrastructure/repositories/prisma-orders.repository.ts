@@ -21,13 +21,15 @@ import {
     PaymentProviderCode,
     PaymentStatus,
 } from '@webshop/contracts';
-import { convertUsdToVnpayAmounts } from '@webshop/shared-utils';
+import { convertUsdToVnpayAmounts, removeVietnameseAccents } from '@webshop/shared-utils';
 import { loadAppEnv } from '../../../../config/env.config';
 import { PrismaService } from '../../../../infrastructure/prisma/prisma.service';
 import { InventoryService } from '../../../inventory/inventory.module';
 import { generateRefundRequestId } from '../../../payments/payments.module';
 import { resolveProductImageUrls } from '../../../products/product.mapper';
 import {
+    AdminOrderOverrideInput,
+    AdminOrderOverrideResult,
     CreatedOrderAndPayment,
     CreateOrderPersistenceInput,
     OrdersRepository,
@@ -454,8 +456,49 @@ export class PrismaOrdersRepository implements OrdersRepository {
         limit: number;
         paymentStatus?: PaymentStatus;
         orderStatus?: OrderStatus;
+        search?: string;
     }): Promise<{ items: OrderDto[]; totalItems: number }> {
         const skip = (params.page - 1) * params.limit;
+        const rawSearch = params.search?.trim() || '';
+        let searchOrClauses: Prisma.OrderWhereInput[] | undefined;
+
+        if (rawSearch.length > 0) {
+            const normalizedSearch = removeVietnameseAccents(rawSearch);
+            const strippedNumeric = rawSearch.replace(/^#/, '').trim();
+            const parsedOrderId =
+                /^\d+$/.test(strippedNumeric) && Number(strippedNumeric) <= 2147483647
+                    ? Number(strippedNumeric)
+                    : null;
+
+            const likePattern = `%${normalizedSearch.replace(/[\\%_]/g, '\\$&')}%`;
+            const accentMatchedRows =
+                normalizedSearch.length > 0
+                    ? await this.prisma.$queryRaw<Array<{ id: number }>>`
+                          SELECT o."id"
+                          FROM "orders" o
+                          INNER JOIN "users" u ON u."id" = o."user_id"
+                          WHERE translate(
+                              lower(coalesce(u."fullname", '') || ' ' || coalesce(o."address", '')),
+                              'àáạảãâầấậẩẫăằắặẳẵèéẹẻẽêềếệểễìíịỉĩòóọỏõôồốộổỗơờớợởỡùúụủũưừứựửữỳýỵỷỹđ',
+                              'aaaaaaaaaaaaaaaaaeeeeeeeeeeeiiiiiooooooooooooooooouuuuuuuuuuuyyyyyd'
+                          ) LIKE ${likePattern} ESCAPE '\'
+                      `
+                    : [];
+
+            searchOrClauses = [
+                { orderCode: { contains: rawSearch, mode: 'insensitive' } },
+                { address: { contains: rawSearch, mode: 'insensitive' } },
+                { vnpayTransactionId: { contains: rawSearch, mode: 'insensitive' } },
+                { user: { username: { contains: rawSearch, mode: 'insensitive' } } },
+                { user: { fullname: { contains: rawSearch, mode: 'insensitive' } } },
+                { user: { email: { contains: rawSearch, mode: 'insensitive' } } },
+                ...(parsedOrderId !== null ? [{ id: parsedOrderId }] : []),
+                ...(accentMatchedRows.length > 0
+                    ? [{ id: { in: accentMatchedRows.map((r) => r.id) } }]
+                    : []),
+            ];
+        }
+
         const where: Prisma.OrderWhereInput = {
             ...(params.paymentStatus
                 ? { paymentStatus: params.paymentStatus as unknown as PaymentStatusEnum }
@@ -463,6 +506,7 @@ export class PrismaOrdersRepository implements OrdersRepository {
             ...(params.orderStatus
                 ? { orderStatus: params.orderStatus as unknown as OrderStatusEnum }
                 : {}),
+            ...(searchOrClauses ? { OR: searchOrClauses } : {}),
         };
 
         const [totalItems, rows] = await Promise.all([
@@ -471,7 +515,7 @@ export class PrismaOrdersRepository implements OrdersRepository {
                 where,
                 skip,
                 take: params.limit,
-                orderBy: { createdAt: 'desc' },
+                orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
                 include: {
                     user: { select: { id: true, username: true, fullname: true, email: true } },
                     items: true,
@@ -608,6 +652,258 @@ export class PrismaOrdersRepository implements OrdersRepository {
         });
 
         return toOrderDto(updated);
+    }
+
+    async adminOverrideOrder(
+        orderId: number,
+        input: AdminOrderOverrideInput,
+        actorUserId: number,
+    ): Promise<AdminOrderOverrideResult> {
+        const env = loadAppEnv();
+
+        const txResult = await this.prisma.$transaction(async (tx) => {
+            const lockedOrders = await tx.$queryRaw<
+                Array<{
+                    id: number;
+                    order_code: string;
+                    order_status: string;
+                    payment_status: string;
+                    inventory_released_at: Date | null;
+                }>
+            >`
+                SELECT "id", "order_code", "order_status"::text, "payment_status"::text, "inventory_released_at"
+                FROM "orders"
+                WHERE "id" = ${orderId}
+                FOR UPDATE
+            `;
+
+            if (!lockedOrders || lockedOrders.length === 0) {
+                throw new NotFoundException('Không tìm thấy đơn hàng cần can thiệp.');
+            }
+
+            await tx.$queryRaw<Array<{ id: string }>>`
+                SELECT "id"::text
+                FROM "payments"
+                WHERE "order_id" = ${orderId}
+                ORDER BY "created_at" ASC
+                FOR UPDATE
+            `;
+
+            const existing = await tx.order.findUniqueOrThrow({
+                where: { id: orderId },
+                include: {
+                    user: { select: { id: true, username: true, fullname: true, email: true } },
+                    items: { orderBy: { productId: 'asc' } },
+                    payments: { orderBy: { createdAt: 'desc' } },
+                },
+            });
+
+            const before = {
+                address: existing.address,
+                country: existing.country,
+                postalCode: existing.postalCode,
+                orderStatus: existing.orderStatus,
+                paymentStatus: existing.paymentStatus,
+                cancelReason: existing.cancelReason,
+                vnpayTransactionId: existing.vnpayTransactionId,
+                shippingFeeUsd: existing.shippingFeeUsd.toFixed(2),
+                totalAmount: existing.totalAmount.toFixed(2),
+                inventoryReleasedAt: existing.inventoryReleasedAt
+                    ? existing.inventoryReleasedAt.toISOString()
+                    : null,
+            };
+
+            let inventoryChanged = false;
+            const inventoryAction = input.inventoryAction ?? 'NONE';
+            let nextInventoryReleasedAt: Date | null | undefined = undefined;
+
+            if (inventoryAction === 'RELEASE' && existing.inventoryReleasedAt === null) {
+                inventoryChanged = await this.inventoryService.releaseOrderReservationInTx(
+                    tx,
+                    orderId,
+                    `ADMIN override release: ${input.overrideReason}`.slice(0, 255),
+                    actorUserId,
+                );
+            } else if (inventoryAction === 'RESERVE' && existing.inventoryReleasedAt !== null) {
+                for (const item of existing.items) {
+                    if (!item.productId) continue;
+                    const reserved = await this.inventoryService.reserveStockInTx(
+                        tx,
+                        item.productId,
+                        item.quantity,
+                    );
+                    await tx.inventoryTransaction.create({
+                        data: {
+                            productId: item.productId,
+                            orderId,
+                            actorUserId,
+                            type: InventoryTxTypeEnum.RESERVE,
+                            quantityDelta: -item.quantity,
+                            balanceAfter: reserved.quantity,
+                            note: `ADMIN override re-reserve: ${input.overrideReason}`.slice(
+                                0,
+                                255,
+                            ),
+                        },
+                    });
+                }
+                nextInventoryReleasedAt = null;
+                inventoryChanged = true;
+            }
+
+            const nextOrderStatus = (input.orderStatus ??
+                existing.orderStatus) as unknown as OrderStatusEnum;
+            const nextPaymentStatus = (input.paymentStatus ??
+                existing.paymentStatus) as unknown as PaymentStatusEnum;
+
+            const subtotalDecimal =
+                existing.subtotalAmount ?? existing.totalAmount.sub(existing.shippingFeeUsd);
+            const nextShippingFeeDecimal =
+                input.shippingFeeUsd !== undefined
+                    ? new Prisma.Decimal(input.shippingFeeUsd)
+                    : existing.shippingFeeUsd;
+            const nextTotalDecimal =
+                input.totalAmount !== undefined
+                    ? new Prisma.Decimal(input.totalAmount)
+                    : input.shippingFeeUsd !== undefined
+                      ? subtotalDecimal.add(nextShippingFeeDecimal)
+                      : existing.totalAmount;
+
+            const nextVnpayTxn =
+                input.vnpayTransactionId !== undefined
+                    ? input.vnpayTransactionId?.trim() || null
+                    : existing.vnpayTransactionId;
+
+            const orderUpdateData: Prisma.OrderUpdateInput = {
+                ...(input.address !== undefined ? { address: input.address.trim() } : {}),
+                ...(input.country !== undefined ? { country: input.country.trim() } : {}),
+                ...(input.postalCode !== undefined ? { postalCode: input.postalCode.trim() } : {}),
+                orderStatus: nextOrderStatus,
+                paymentStatus: nextPaymentStatus,
+                shippingFeeUsd: nextShippingFeeDecimal,
+                totalAmount: nextTotalDecimal,
+                vnpayTransactionId: nextVnpayTxn,
+                ...(nextInventoryReleasedAt !== undefined
+                    ? { inventoryReleasedAt: nextInventoryReleasedAt }
+                    : {}),
+            };
+
+            if (nextOrderStatus === OrderStatusEnum.CANCELLED) {
+                orderUpdateData.reservationExpiresAt = null;
+                orderUpdateData.cancelReason =
+                    input.cancelReason !== undefined
+                        ? (input.cancelReason as unknown as OrderCancelReasonEnum | null)
+                        : (existing.cancelReason ?? OrderCancelReasonEnum.STAFF_CANCELLED);
+                orderUpdateData.cancelledAt = existing.cancelledAt ?? new Date();
+                orderUpdateData.cancelledByUserId = existing.cancelledByUserId ?? actorUserId;
+            } else {
+                if (existing.orderStatus === OrderStatusEnum.CANCELLED) {
+                    orderUpdateData.cancelReason = null;
+                    orderUpdateData.cancelledAt = null;
+                    orderUpdateData.cancelledByUserId = null;
+                } else if (input.cancelReason !== undefined) {
+                    orderUpdateData.cancelReason =
+                        input.cancelReason as unknown as OrderCancelReasonEnum | null;
+                }
+                if (nextOrderStatus !== OrderStatusEnum.PENDING) {
+                    orderUpdateData.reservationExpiresAt = null;
+                }
+            }
+
+            // Sync latest Payment record so Order & Payment views remain consistent
+            const latestPayment = existing.payments[0];
+            if (
+                latestPayment &&
+                (input.paymentStatus !== undefined ||
+                    input.vnpayTransactionId !== undefined ||
+                    input.totalAmount !== undefined ||
+                    input.shippingFeeUsd !== undefined)
+            ) {
+                const effectiveRate = latestPayment.exchangeRateUsdToVnd
+                    ? Number(latestPayment.exchangeRateUsdToVnd.toFixed(2))
+                    : env.VNPAY_EXCHANGE_RATE_USD_TO_VND;
+                const { amountVnd } = convertUsdToVnpayAmounts(
+                    nextTotalDecimal.toFixed(2),
+                    effectiveRate,
+                );
+
+                await tx.payment.update({
+                    where: { id: latestPayment.id },
+                    data: {
+                        status: nextPaymentStatus,
+                        externalTransactionId: nextVnpayTxn,
+                        amountUsd: nextTotalDecimal,
+                        amountVnd: new Prisma.Decimal(amountVnd),
+                        ...(nextPaymentStatus === PaymentStatusEnum.PAID && !latestPayment.paidAt
+                            ? { paidAt: new Date() }
+                            : {}),
+                        ...(nextPaymentStatus === PaymentStatusEnum.REFUND_PENDING
+                            ? {
+                                  refundRequestId:
+                                      latestPayment.refundRequestId ??
+                                      generateRefundRequestId(existing.orderCode),
+                                  refundRequestedAt: latestPayment.refundRequestedAt ?? new Date(),
+                                  refundReason: `ADMIN override: ${input.overrideReason}`.slice(
+                                      0,
+                                      255,
+                                  ),
+                              }
+                            : {}),
+                        ...(nextPaymentStatus === PaymentStatusEnum.REFUNDED
+                            ? {
+                                  refundRequestId:
+                                      latestPayment.refundRequestId ??
+                                      generateRefundRequestId(existing.orderCode),
+                                  refundTransactionId:
+                                      latestPayment.refundTransactionId ??
+                                      nextVnpayTxn ??
+                                      `ADMIN-RFD-${Date.now()}`,
+                                  refundRequestedAt: latestPayment.refundRequestedAt ?? new Date(),
+                                  refundedAt: latestPayment.refundedAt ?? new Date(),
+                                  refundReason: `ADMIN override: ${input.overrideReason}`.slice(
+                                      0,
+                                      255,
+                                  ),
+                              }
+                            : {}),
+                    },
+                });
+            }
+
+            const updated = await tx.order.update({
+                where: { id: orderId },
+                data: orderUpdateData,
+                include: {
+                    user: { select: { id: true, username: true, fullname: true, email: true } },
+                    items: true,
+                    payments: { orderBy: { createdAt: 'desc' } },
+                },
+            });
+
+            const after = {
+                address: updated.address,
+                country: updated.country,
+                postalCode: updated.postalCode,
+                orderStatus: updated.orderStatus,
+                paymentStatus: updated.paymentStatus,
+                cancelReason: updated.cancelReason,
+                vnpayTransactionId: updated.vnpayTransactionId,
+                shippingFeeUsd: updated.shippingFeeUsd.toFixed(2),
+                totalAmount: updated.totalAmount.toFixed(2),
+                inventoryReleasedAt: updated.inventoryReleasedAt
+                    ? updated.inventoryReleasedAt.toISOString()
+                    : null,
+            };
+
+            return {
+                order: toOrderDto(updated),
+                before,
+                after,
+                inventoryChanged,
+            };
+        });
+
+        return txResult;
     }
 
     async getValidContinuationContext(orderId: number): Promise<PendingOrderContinuationContext> {

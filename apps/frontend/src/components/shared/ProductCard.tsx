@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { ProductDto } from '@webshop/contracts';
 import { formatUsdPrice } from '@webshop/shared-utils';
 import { useCartActions, useWishlistActions } from '../../hooks/use-shop-queries';
-import { resolveBackendThumbnailUrl } from '../../lib/media-url';
+import { handleProductImageError, resolveBackendThumbnailUrl } from '../../lib/media-url';
 
 export function ProductCard({
     product,
@@ -40,6 +40,7 @@ export function ProductCard({
                             height={150}
                             loading="lazy"
                             decoding="async"
+                            onError={handleProductImageError}
                         />
                     </Link>
                     <div className="product-action">

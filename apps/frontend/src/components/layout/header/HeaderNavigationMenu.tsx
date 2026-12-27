@@ -15,6 +15,17 @@ function focusMenuItemAtIndex(container: HTMLElement | null, targetIndex: number
     links[normalized]?.focus();
 }
 
+function scheduleFocusAfterPaint(callback: () => void): () => void {
+    let raf2 = 0;
+    const raf1 = requestAnimationFrame(() => {
+        raf2 = requestAnimationFrame(callback);
+    });
+    return () => {
+        cancelAnimationFrame(raf1);
+        cancelAnimationFrame(raf2);
+    };
+}
+
 export function HeaderMainMenu({
     pathname,
     activeCategoryId,
@@ -39,11 +50,10 @@ export function HeaderMainMenu({
     useEffect(() => {
         if (!catOpen || pendingFocusIdx === null) return;
         const idx = pendingFocusIdx;
-        const raf = requestAnimationFrame(() => {
+        return scheduleFocusAfterPaint(() => {
             focusMenuItemAtIndex(submenuRef.current, idx);
             setPendingFocusIdx(null);
         });
-        return () => cancelAnimationFrame(raf);
     }, [catOpen, pendingFocusIdx]);
 
     useEffect(() => {
@@ -213,11 +223,10 @@ export function HeaderAccountMenu({
 
     useEffect(() => {
         if (!isOpen || !shouldFocusFirst) return;
-        const raf = requestAnimationFrame(() => {
+        return scheduleFocusAfterPaint(() => {
             focusMenuItemAtIndex(listRef.current, 0);
             setShouldFocusFirst(false);
         });
-        return () => cancelAnimationFrame(raf);
     }, [isOpen, shouldFocusFirst]);
 
     useEffect(() => {
@@ -436,26 +445,32 @@ export function HeaderMobileDrawer({
 }) {
     const [mobileCatOpen, setMobileCatOpen] = useState(false);
     const closeBtnRef = useRef<HTMLButtonElement>(null);
+    const onCloseRef = useRef(onClose);
+    onCloseRef.current = onClose;
     const mobileCatListId = useId();
 
     useEffect(() => {
         if (!isOpen) return;
-        const raf = requestAnimationFrame(() => {
-            closeBtnRef.current?.focus();
+        let timerId: ReturnType<typeof setTimeout> | null = null;
+        const rafId = requestAnimationFrame(() => {
+            timerId = setTimeout(() => {
+                closeBtnRef.current?.focus();
+            }, 50);
         });
         const onKeyDown = (e: KeyboardEvent) => {
             if (e.key === 'Escape') {
                 e.preventDefault();
-                onClose();
+                onCloseRef.current();
                 returnFocusRef?.current?.focus();
             }
         };
         window.addEventListener('keydown', onKeyDown);
         return () => {
-            cancelAnimationFrame(raf);
+            cancelAnimationFrame(rafId);
+            if (timerId !== null) clearTimeout(timerId);
             window.removeEventListener('keydown', onKeyDown);
         };
-    }, [isOpen, onClose, returnFocusRef]);
+    }, [isOpen, returnFocusRef]);
 
     const handleCloseWithFocus = () => {
         onClose();
@@ -467,7 +482,7 @@ export function HeaderMobileDrawer({
             className={`off-canvas-wrapper ${isOpen ? 'active' : ''}`}
             aria-label="Mobile navigation"
             aria-hidden={!isOpen}
-            {...(!isOpen ? ({ inert: true } as React.HTMLAttributes<HTMLElement>) : {})}
+            inert={!isOpen}
         >
             <div className="off-canvas-inner">
                 <div className="off-canvas-overlay" onClick={handleCloseWithFocus}></div>

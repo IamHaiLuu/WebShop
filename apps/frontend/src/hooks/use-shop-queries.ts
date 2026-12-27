@@ -20,6 +20,13 @@ export const QUERY_KEYS = {
     adminUsers: ['admin', 'users'] as const,
     adminRoles: ['admin', 'roles'] as const,
     adminAuthorities: ['admin', 'authorities'] as const,
+    adminInventorySummary: ['admin', 'inventory', 'summary'] as const,
+    adminInventoryProducts: ['admin', 'inventory', 'products'] as const,
+    adminInventoryTx: ['admin', 'inventory', 'transactions'] as const,
+    adminAuditLogs: ['admin', 'audit-logs'] as const,
+    adminContacts: ['admin', 'contacts'] as const,
+    adminSubscribers: ['admin', 'subscribers'] as const,
+    adminDeletedCategories: ['admin', 'deleted-categories'] as const,
 };
 
 export function useAuthSession() {

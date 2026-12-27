@@ -50,6 +50,7 @@ export function toUserDto(user: UserWithRolesAndMedia): UserDto {
         avatarMediaId: user.avatarMediaId,
         isActive: user.isActive && !user.deletedAt,
         requiresPasswordReset: user.requiresPasswordReset,
+        deletedAt: user.deletedAt ? user.deletedAt.toISOString() : null,
         roles: extractSortedRoles(user),
         createdAt: user.createdAt.toISOString(),
         updatedAt: user.updatedAt.toISOString(),

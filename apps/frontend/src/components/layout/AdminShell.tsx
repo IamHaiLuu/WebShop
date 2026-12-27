@@ -12,10 +12,12 @@ import { useToastStore } from '../../stores/toast.store';
 const MENU_ITEMS = [
     { href: '/admin', label: 'Dashboard', icon: 'dripicons-monitor' },
     { href: '/admin/products', label: 'Products', icon: 'dripicons-archive' },
+    { href: '/admin/inventory', label: 'Inventory', icon: 'dripicons-box' },
     { href: '/admin/categories', label: 'Categories', icon: 'dripicons-menu' },
     { href: '/admin/orders', label: 'Orders', icon: 'dripicons-cart' },
     { href: '/admin/customers', label: 'Customers', icon: 'dripicons-user' },
     { href: '/admin/authorities', label: 'Authorities', icon: 'dripicons-toggles' },
+    { href: '/admin/operations', label: 'Operations & Logs', icon: 'dripicons-pulse' },
 ];
 
 export function AdminShell({ children }: { children: React.ReactNode }) {
@@ -34,11 +36,14 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
             const hash = window.location.hash;
             if (!hash) return;
             if (hash.includes('product')) router.replace('/admin/products');
+            else if (hash.includes('inventory')) router.replace('/admin/inventory');
             else if (hash.includes('category')) router.replace('/admin/categories');
             else if (hash.includes('order')) router.replace('/admin/orders');
             else if (hash.includes('customer')) router.replace('/admin/customers');
             else if (hash.includes('authorize')) router.replace('/admin/authorities');
-            else if (hash.includes('dashboard')) router.replace('/admin');
+            else if (hash.includes('operation') || hash.includes('audit')) {
+                router.replace('/admin/operations');
+            } else if (hash.includes('dashboard')) router.replace('/admin');
         };
         syncLegacyHash();
         window.addEventListener('hashchange', syncLegacyHash);
@@ -174,7 +179,22 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
                                         }`}
                                     >
                                         <div className="px-3 py-1 border-bottom text-muted font-12">
-                                            {session.user?.fullname} ({session.user?.username})
+                                            <div>
+                                                {session.user?.fullname} ({session.user?.username})
+                                            </div>
+                                            <div className="mt-1">
+                                                <span
+                                                    className={`badge ${
+                                                        session.user?.roles.includes(RoleCode.ADMIN)
+                                                            ? 'badge-danger'
+                                                            : 'badge-info'
+                                                    }`}
+                                                >
+                                                    {session.user?.roles.includes(RoleCode.ADMIN)
+                                                        ? 'ADMIN — Toàn quyền ngoại lệ'
+                                                        : 'STAFF — Vận hành'}
+                                                </span>
+                                            </div>
                                         </div>
                                         <a className="dropdown-item" href="/">
                                             <i className="mdi mdi-store text-muted mr-1"></i>{' '}

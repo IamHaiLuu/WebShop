@@ -1,4 +1,23 @@
+import type React from 'react';
+
+export const PRODUCT_FALLBACK_IMAGE_SRC = '/assets/img/logo.png';
+
 const MEDIA_UUID_PATH_RE = /^(\/api\/v1\/media\/[0-9a-fA-F-]{36})(?:\?(.*))?$/;
+
+function sanitizeImageCandidate(raw: string | null | undefined): string | null {
+    if (!raw) return null;
+    const trimmed = raw.trim();
+    if (!trimmed || trimmed === 'null' || trimmed === 'undefined') {
+        return null;
+    }
+    if (trimmed.startsWith('/') || /^https?:\/\//i.test(trimmed)) {
+        return trimmed;
+    }
+    if (/^assets\/img\//i.test(trimmed)) {
+        return `/${trimmed}`;
+    }
+    return null;
+}
 
 function ensureVariantParam(url: string, variant: 'thumbnail' | 'detail'): string {
     const match = MEDIA_UUID_PATH_RE.exec(url.trim());
@@ -19,13 +38,15 @@ export function resolveBackendThumbnailUrl(source: {
     if (source.primaryMediaId) {
         return `/api/v1/media/${source.primaryMediaId}?variant=thumbnail`;
     }
-    if (source.thumbnailUrl && source.thumbnailUrl.trim().length > 0) {
-        return ensureVariantParam(source.thumbnailUrl, 'thumbnail');
+    const cleanThumb = sanitizeImageCandidate(source.thumbnailUrl);
+    if (cleanThumb) {
+        return ensureVariantParam(cleanThumb, 'thumbnail');
     }
-    if (source.imageUrl && source.imageUrl.trim().length > 0) {
-        return ensureVariantParam(source.imageUrl, 'thumbnail');
+    const cleanImg = sanitizeImageCandidate(source.imageUrl);
+    if (cleanImg) {
+        return ensureVariantParam(cleanImg, 'thumbnail');
     }
-    return '/assets/img/logo.png';
+    return PRODUCT_FALLBACK_IMAGE_SRC;
 }
 
 export function resolveBackendDetailUrl(source: {
@@ -36,11 +57,22 @@ export function resolveBackendDetailUrl(source: {
     if (source.primaryMediaId) {
         return `/api/v1/media/${source.primaryMediaId}?variant=detail`;
     }
-    if (source.imageUrl && source.imageUrl.trim().length > 0) {
-        return ensureVariantParam(source.imageUrl, 'detail');
+    const cleanImg = sanitizeImageCandidate(source.imageUrl);
+    if (cleanImg) {
+        return ensureVariantParam(cleanImg, 'detail');
     }
-    if (source.thumbnailUrl && source.thumbnailUrl.trim().length > 0) {
-        return source.thumbnailUrl;
+    const cleanThumb = sanitizeImageCandidate(source.thumbnailUrl);
+    if (cleanThumb) {
+        return ensureVariantParam(cleanThumb, 'detail');
     }
-    return '/assets/img/logo.png';
+    return PRODUCT_FALLBACK_IMAGE_SRC;
+}
+
+export function handleProductImageError(e: React.SyntheticEvent<HTMLImageElement>): void {
+    const img = e.currentTarget;
+    if (img.dataset.fallbackApplied === 'true') {
+        return;
+    }
+    img.dataset.fallbackApplied = 'true';
+    img.src = PRODUCT_FALLBACK_IMAGE_SRC;
 }

@@ -8,7 +8,7 @@ import { catalogApi } from '../../../../../services/catalog.service';
 import { PageHeaderBanner } from '../../../../../components/shared/PageHeaderBanner';
 import { ProductCard } from '../../../../../components/shared/ProductCard';
 import { useCartActions, useWishlistActions } from '../../../../../hooks/use-shop-queries';
-import { resolveBackendDetailUrl } from '../../../../../lib/media-url';
+import { handleProductImageError, resolveBackendDetailUrl } from '../../../../../lib/media-url';
 
 export function ProductDetailView({ initialProduct }: { initialProduct: ProductDetailDto }) {
     const [activeTab, setActiveTab] = useState<'description' | 'reviews'>('description');
@@ -60,11 +60,12 @@ export function ProductDetailView({ initialProduct }: { initialProduct: ProductD
                                                     }}
                                                 >
                                                     <img
-                                                        className="m-auto d-block my-5"
+                                                        className="m-auto d-block my-5 product-detail-main-img"
                                                         src={detailImageSrc}
                                                         alt={item.name}
                                                         fetchPriority="high"
                                                         decoding="async"
+                                                        onError={handleProductImageError}
                                                     />
                                                 </a>
                                             </div>
@@ -400,6 +401,7 @@ export function ProductDetailView({ initialProduct }: { initialProduct: ProductD
                     <img
                         src={detailImageSrc}
                         alt={item.name}
+                        onError={handleProductImageError}
                         style={{ maxHeight: '85vh', maxWidth: '90vw', borderRadius: 4 }}
                     />
                 </div>

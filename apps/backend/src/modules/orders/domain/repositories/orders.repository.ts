@@ -1,6 +1,34 @@
-import { OrderDto, OrderStatus, PaymentProviderCode, PaymentStatus } from '@webshop/contracts';
+import {
+    AdminOrderOverrideInventoryAction,
+    OrderCancelReason,
+    OrderDto,
+    OrderStatus,
+    PaymentProviderCode,
+    PaymentStatus,
+} from '@webshop/contracts';
 
 export const ORDERS_REPOSITORY = Symbol('ORDERS_REPOSITORY');
+
+export interface AdminOrderOverrideInput {
+    address?: string;
+    country?: string;
+    postalCode?: string;
+    orderStatus?: OrderStatus;
+    paymentStatus?: PaymentStatus;
+    cancelReason?: OrderCancelReason | null;
+    vnpayTransactionId?: string | null;
+    shippingFeeUsd?: string;
+    totalAmount?: string;
+    inventoryAction?: AdminOrderOverrideInventoryAction;
+    overrideReason: string;
+}
+
+export interface AdminOrderOverrideResult {
+    order: OrderDto;
+    before: Record<string, unknown>;
+    after: Record<string, unknown>;
+    inventoryChanged: boolean;
+}
 
 export interface CreateOrderPersistenceInput {
     userId: number;
@@ -46,11 +74,17 @@ export interface OrdersRepository {
         limit: number;
         paymentStatus?: PaymentStatus;
         orderStatus?: OrderStatus;
+        search?: string;
     }): Promise<{ items: OrderDto[]; totalItems: number }>;
     updateOrderStatus(
         orderId: number,
         orderStatus: OrderStatus,
         actorUserId: number,
     ): Promise<OrderDto>;
+    adminOverrideOrder(
+        orderId: number,
+        input: AdminOrderOverrideInput,
+        actorUserId: number,
+    ): Promise<AdminOrderOverrideResult>;
     getValidContinuationContext(orderId: number): Promise<PendingOrderContinuationContext>;
 }

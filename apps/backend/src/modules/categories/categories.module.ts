@@ -317,6 +317,66 @@ export class CategoriesService {
 
         return { deleted: true };
     }
+
+    async findDeleted(): Promise<CategoryDto[]> {
+        const rows = await this.prisma.category.findMany({
+            where: { deletedAt: { not: null } },
+            orderBy: { deletedAt: 'desc' },
+            include: {
+                _count: {
+                    select: { products: true },
+                },
+            },
+        });
+        return rows.map((c) => ({
+            id: c.id,
+            name: c.name,
+            note: c.note,
+            description: c.description,
+            productCount: c._count.products,
+            deletedAt: c.deletedAt ? c.deletedAt.toISOString() : null,
+            createdAt: c.createdAt.toISOString(),
+            updatedAt: c.updatedAt.toISOString(),
+        }));
+    }
+
+    async restore(
+        id: string,
+        actor: AuthenticatedSessionUser,
+        ipAddress?: string,
+    ): Promise<CategoryDto> {
+        const existing = await this.prisma.category.findUnique({ where: { id } });
+        if (!existing) {
+            throw new NotFoundException('Không tìm thấy danh mục.');
+        }
+        if (!existing.deletedAt) {
+            throw new BadRequestException('Danh mục này đang hoạt động, không cần khôi phục.');
+        }
+
+        const restored = await this.prisma.category.update({
+            where: { id },
+            data: { deletedAt: null },
+        });
+        await this.invalidateCatalogCaches();
+        await this.auditLogs.record({
+            actorUserId: actor.userId,
+            action: 'ADMIN_CATEGORY_RESTORED',
+            entityType: 'Category',
+            entityId: id,
+            metadata: { name: restored.name },
+            ipAddress,
+        });
+
+        return {
+            id: restored.id,
+            name: restored.name,
+            note: restored.note,
+            description: restored.description,
+            deletedAt: null,
+            createdAt: restored.createdAt.toISOString(),
+            updatedAt: restored.updatedAt.toISOString(),
+        };
+    }
 }
 
 @ApiTags('Categories')
@@ -329,6 +389,13 @@ export class CategoriesController {
     @ApiOperation({ summary: 'List all active categories (cached via Redis)' })
     async findAll() {
         return this.categoriesService.findAll();
+    }
+
+    @Roles(RoleCode.ADMIN, RoleCode.STAFF)
+    @Get('admin/deleted')
+    @ApiOperation({ summary: 'List soft-deleted categories (Admin & Staff)' })
+    async findDeleted() {
+        return this.categoriesService.findDeleted();
     }
 
     @Public()
@@ -382,6 +449,17 @@ export class CategoriesController {
         @Req() req: RequestWithAuth,
     ) {
         return this.categoriesService.remove(id, actor, req.ip);
+    }
+
+    @Roles(RoleCode.ADMIN)
+    @Post(':id/restore')
+    @ApiOperation({ summary: 'Restore a soft-deleted category (ADMIN only)' })
+    async restore(
+        @Param('id') id: string,
+        @CurrentUser() actor: AuthenticatedSessionUser,
+        @Req() req: RequestWithAuth,
+    ) {
+        return this.categoriesService.restore(id, actor, req.ip);
     }
 }
 

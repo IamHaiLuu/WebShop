@@ -1623,6 +1623,7 @@ section .container-fluid {
     visibility: visible;
     pointer-events: visible;
     left: 0;
+    transition: opacity 0.3s, left 0.3s;
 }
 
 .off-canvas-wrapper.active .off-canvas-inner {
@@ -1681,11 +1682,11 @@ section .container-fluid {
     text-align: left;
     border: none;
     position: relative;
-    transition: all 0.3s ease-out;
-    -webkit-transition: all 0.3s ease-out;
-    -moz-transition: all 0.3s ease-out;
-    -ms-transition: all 0.3s ease-out;
-    -o-transition: all 0.3s ease-out;
+    transition: color 0.3s ease-out, background-color 0.3s ease-out;
+    -webkit-transition: color 0.3s ease-out, background-color 0.3s ease-out;
+    -moz-transition: color 0.3s ease-out, background-color 0.3s ease-out;
+    -ms-transition: color 0.3s ease-out, background-color 0.3s ease-out;
+    -o-transition: color 0.3s ease-out, background-color 0.3s ease-out;
 }
 
 .off-canvas-wrapper .btn-menu-close i {
@@ -1714,8 +1715,8 @@ section .container-fluid {
     -moz-transform: translateX(0);
     -ms-transform: translateX(0);
     -o-transform: translateX(0);
-    -webkit-transition: 0.3s;
-    transition: 0.3s;
+    -webkit-transition: -webkit-transform 0.3s;
+    transition: transform 0.3s;
     height: 100vh;
     width: 100%;
     z-index: 3;
@@ -1727,8 +1728,8 @@ section .container-fluid {
     padding: 0;
     position: relative;
     overflow-y: auto;
-    -webkit-transition: 0.4s;
-    transition: 0.4s;
+    -webkit-transition: -webkit-transform 0.4s;
+    transition: transform 0.4s;
     -webkit-transition-duration: 0.4s;
     transition-duration: 0.4s;
     transform: translateX(-100%);
@@ -5916,6 +5917,31 @@ section .container-fluid {
     aspect-ratio: 1 / 1;
     object-fit: contain;
     background-color: #fff;
+}
+
+.cart-table-thumb-img {
+    max-width: 80px;
+    max-height: 80px;
+    aspect-ratio: 1 / 1;
+    object-fit: contain;
+    margin: 0 auto;
+    display: block;
+}
+
+.product-detail-main-img {
+    max-width: 100%;
+    max-height: 480px;
+    width: auto;
+    height: auto;
+    object-fit: contain;
+}
+
+img[data-fallback-applied="true"],
+.product-thumb-link img[src$="/assets/img/logo.png"],
+.mini-cart-thumb-img[src$="/assets/img/logo.png"],
+.cart-table-thumb-img[src$="/assets/img/logo.png"],
+.shipping-cart-item .thumb img[src$="/assets/img/logo.png"] {
+    object-fit: scale-down !important;
 }
 
 /* Long product title wrapping without breaking grid alignment or overflowing horizontally */

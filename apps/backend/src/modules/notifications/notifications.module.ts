@@ -1,10 +1,40 @@
-import { Body, Controller, Global, Injectable, Logger, Module, Post, Req } from '@nestjs/common';
-import { ApiTags, ApiOperation } from '@nestjs/swagger';
-import { IsEmail, IsOptional, IsString, MaxLength, MinLength } from 'class-validator';
+import {
+    Body,
+    Controller,
+    Delete,
+    Get,
+    Global,
+    Injectable,
+    Logger,
+    Module,
+    NotFoundException,
+    Optional,
+    Param,
+    Patch,
+    Post,
+    Query,
+    Req,
+} from '@nestjs/common';
+import { ApiOperation, ApiTags } from '@nestjs/swagger';
+import { IsBoolean, IsEmail, IsOptional, IsString, MaxLength, MinLength } from 'class-validator';
 import * as nodemailer from 'nodemailer';
+import { Prisma } from '@prisma/client';
+import {
+    AdminContactMessageDto,
+    AdminNewsletterSubscriberDto,
+    PaginatedData,
+    RoleCode,
+} from '@webshop/contracts';
 import { loadAppEnv } from '../../config/env.config';
-import { Public, type RequestWithAuth } from '../../common/decorators/auth.decorators';
+import {
+    type AuthenticatedSessionUser,
+    CurrentUser,
+    Public,
+    type RequestWithAuth,
+    Roles,
+} from '../../common/decorators/auth.decorators';
 import { PrismaService } from '../../infrastructure/prisma/prisma.service';
+import { RedisService } from '../../infrastructure/redis/redis.service';
 import { AuditLogsService } from '../audit-logs/audit-logs.module';
 
 export class ContactMessageDto {
@@ -34,6 +64,11 @@ export class NewsletterSubscribeDto {
     email: string;
 }
 
+export class UpdateSubscriberStatusDto {
+    @IsBoolean()
+    isActive: boolean;
+}
+
 @Injectable()
 export class NotificationsService {
     private readonly logger = new Logger(NotificationsService.name);
@@ -42,6 +77,7 @@ export class NotificationsService {
     constructor(
         private readonly prisma: PrismaService,
         private readonly auditLogs: AuditLogsService,
+        @Optional() private readonly redis?: RedisService,
     ) {
         const env = loadAppEnv();
         if (env.SMTP_ENABLED && env.SMTP_USER && env.SMTP_PASSWORD) {
@@ -106,8 +142,6 @@ export class NotificationsService {
         dto: ContactMessageDto,
         ipAddress?: string,
     ): Promise<{ id: string; message: string }> {
-        // Persist the COMPLETE contact message directly to PostgreSQL FIRST.
-        // Never catch/swallow database errors here: if persistence fails, the API must fail honestly.
         const saved = await this.prisma.contactMessage.create({
             data: {
                 name: dto.name.trim(),
@@ -118,6 +152,7 @@ export class NotificationsService {
             },
         });
 
+        await this.redis?.invalidateByPrefix('cache:dashboard:');
         await this.auditLogs.record({
             action: 'CONTACT_FORM_SUBMITTED',
             entityType: 'ContactMessage',
@@ -159,6 +194,7 @@ export class NotificationsService {
             },
         });
 
+        await this.redis?.invalidateByPrefix('cache:dashboard:');
         await this.auditLogs.record({
             action: 'NEWSLETTER_SUBSCRIBED',
             entityType: 'NewsletterSubscriber',
@@ -177,6 +213,163 @@ export class NotificationsService {
             message: existing?.isActive
                 ? 'Email này đã được đăng ký nhận bản tin trước đó.'
                 : 'Đăng ký nhận bản tin thành công!',
+        };
+    }
+
+    async listContactMessages(params: {
+        page?: number;
+        limit?: number;
+        search?: string;
+    }): Promise<PaginatedData<AdminContactMessageDto>> {
+        const page = Math.max(1, Number.isFinite(params.page) ? Number(params.page) : 1);
+        const limit = Math.min(
+            100,
+            Math.max(1, Number.isFinite(params.limit) ? Number(params.limit) : 15),
+        );
+        const skip = (page - 1) * limit;
+        const rawSearch = params.search?.trim() || undefined;
+
+        const where: Prisma.ContactMessageWhereInput = rawSearch
+            ? {
+                  OR: [
+                      { name: { contains: rawSearch, mode: 'insensitive' } },
+                      { email: { contains: rawSearch, mode: 'insensitive' } },
+                      { phone: { contains: rawSearch, mode: 'insensitive' } },
+                      { message: { contains: rawSearch, mode: 'insensitive' } },
+                  ],
+              }
+            : {};
+
+        const [totalItems, rows] = await Promise.all([
+            this.prisma.contactMessage.count({ where }),
+            this.prisma.contactMessage.findMany({
+                where,
+                skip,
+                take: limit,
+                orderBy: { createdAt: 'desc' },
+            }),
+        ]);
+
+        return {
+            items: rows.map((r) => ({
+                id: r.id,
+                name: r.name,
+                email: r.email,
+                phone: r.phone,
+                message: r.message,
+                ipAddress: r.ipAddress,
+                createdAt: r.createdAt.toISOString(),
+            })),
+            page,
+            limit,
+            totalItems,
+            totalPages: Math.max(1, Math.ceil(totalItems / limit)),
+        };
+    }
+
+    async deleteContactMessage(
+        id: string,
+        actor: AuthenticatedSessionUser,
+        ipAddress?: string,
+    ): Promise<{ deleted: true }> {
+        const existing = await this.prisma.contactMessage.findUnique({ where: { id } });
+        if (!existing) {
+            throw new NotFoundException('Không tìm thấy tin nhắn liên hệ.');
+        }
+
+        await this.prisma.contactMessage.delete({ where: { id } });
+        await this.redis?.invalidateByPrefix('cache:dashboard:');
+        await this.auditLogs.record({
+            actorUserId: actor.userId,
+            action: 'ADMIN_CONTACT_DELETED',
+            entityType: 'ContactMessage',
+            entityId: id,
+            metadata: { email: existing.email, name: existing.name },
+            ipAddress,
+        });
+
+        return { deleted: true };
+    }
+
+    async listNewsletterSubscribers(params: {
+        page?: number;
+        limit?: number;
+        search?: string;
+        status?: 'all' | 'active' | 'inactive';
+    }): Promise<PaginatedData<AdminNewsletterSubscriberDto>> {
+        const page = Math.max(1, Number.isFinite(params.page) ? Number(params.page) : 1);
+        const limit = Math.min(
+            100,
+            Math.max(1, Number.isFinite(params.limit) ? Number(params.limit) : 20),
+        );
+        const skip = (page - 1) * limit;
+        const rawSearch = params.search?.trim() || undefined;
+        const status = params.status ?? 'all';
+
+        const where: Prisma.NewsletterSubscriberWhereInput = {
+            ...(status === 'active' ? { isActive: true } : {}),
+            ...(status === 'inactive' ? { isActive: false } : {}),
+            ...(rawSearch ? { email: { contains: rawSearch, mode: 'insensitive' } } : {}),
+        };
+
+        const [totalItems, rows] = await Promise.all([
+            this.prisma.newsletterSubscriber.count({ where }),
+            this.prisma.newsletterSubscriber.findMany({
+                where,
+                skip,
+                take: limit,
+                orderBy: { createdAt: 'desc' },
+            }),
+        ]);
+
+        return {
+            items: rows.map((r) => ({
+                id: r.id,
+                email: r.email,
+                isActive: r.isActive,
+                ipAddress: r.ipAddress,
+                createdAt: r.createdAt.toISOString(),
+                updatedAt: r.updatedAt.toISOString(),
+            })),
+            page,
+            limit,
+            totalItems,
+            totalPages: Math.max(1, Math.ceil(totalItems / limit)),
+        };
+    }
+
+    async updateSubscriberStatus(
+        id: string,
+        isActive: boolean,
+        actor: AuthenticatedSessionUser,
+        ipAddress?: string,
+    ): Promise<AdminNewsletterSubscriberDto> {
+        const existing = await this.prisma.newsletterSubscriber.findUnique({ where: { id } });
+        if (!existing) {
+            throw new NotFoundException('Không tìm thấy email đăng ký bản tin.');
+        }
+
+        const updated = await this.prisma.newsletterSubscriber.update({
+            where: { id },
+            data: { isActive },
+        });
+        await this.redis?.invalidateByPrefix('cache:dashboard:');
+        await this.auditLogs.record({
+            actorUserId: actor.userId,
+            action: 'ADMIN_SUBSCRIBER_UPDATED',
+            entityType: 'NewsletterSubscriber',
+            entityId: id,
+            metadata: { email: updated.email, before: existing.isActive, after: updated.isActive },
+            ipAddress,
+        });
+
+        return {
+            id: updated.id,
+            email: updated.email,
+            isActive: updated.isActive,
+            ipAddress: updated.ipAddress,
+            createdAt: updated.createdAt.toISOString(),
+            updatedAt: updated.updatedAt.toISOString(),
         };
     }
 }
@@ -198,6 +391,61 @@ export class NotificationsController {
     @ApiOperation({ summary: 'Subscribe email to storefront newsletter' })
     async subscribeNewsletter(@Body() dto: NewsletterSubscribeDto, @Req() req: RequestWithAuth) {
         return this.notificationsService.subscribeNewsletter(dto, req.ip);
+    }
+
+    @Roles(RoleCode.ADMIN, RoleCode.STAFF)
+    @Get('contacts')
+    @ApiOperation({ summary: 'List paginated customer contact inquiries (Admin & Staff)' })
+    async listContacts(
+        @Query('page') page?: string,
+        @Query('limit') limit?: string,
+        @Query('search') search?: string,
+    ) {
+        return this.notificationsService.listContactMessages({
+            page: page ? Number(page) : 1,
+            limit: limit ? Number(limit) : 15,
+            search,
+        });
+    }
+
+    @Roles(RoleCode.ADMIN)
+    @Delete('contacts/:id')
+    @ApiOperation({ summary: 'Delete contact message (ADMIN only)' })
+    async deleteContact(
+        @Param('id') id: string,
+        @CurrentUser() actor: AuthenticatedSessionUser,
+        @Req() req: RequestWithAuth,
+    ) {
+        return this.notificationsService.deleteContactMessage(id, actor, req.ip);
+    }
+
+    @Roles(RoleCode.ADMIN, RoleCode.STAFF)
+    @Get('subscribers')
+    @ApiOperation({ summary: 'List paginated newsletter subscribers (Admin & Staff)' })
+    async listSubscribers(
+        @Query('page') page?: string,
+        @Query('limit') limit?: string,
+        @Query('search') search?: string,
+        @Query('status') status?: 'all' | 'active' | 'inactive',
+    ) {
+        return this.notificationsService.listNewsletterSubscribers({
+            page: page ? Number(page) : 1,
+            limit: limit ? Number(limit) : 20,
+            search,
+            status,
+        });
+    }
+
+    @Roles(RoleCode.ADMIN)
+    @Patch('subscribers/:id')
+    @ApiOperation({ summary: 'Toggle newsletter subscriber active state (ADMIN only)' })
+    async updateSubscriber(
+        @Param('id') id: string,
+        @Body() dto: UpdateSubscriberStatusDto,
+        @CurrentUser() actor: AuthenticatedSessionUser,
+        @Req() req: RequestWithAuth,
+    ) {
+        return this.notificationsService.updateSubscriberStatus(id, dto.isActive, actor, req.ip);
     }
 }
 

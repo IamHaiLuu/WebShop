@@ -9,6 +9,7 @@ import {
     Injectable,
     Module,
     NotFoundException,
+    Optional,
     Param,
     ParseIntPipe,
     Patch,
@@ -38,6 +39,7 @@ import {
     UserDto,
 } from '@webshop/contracts';
 import { PrismaService } from '../../infrastructure/prisma/prisma.service';
+import { RedisService } from '../../infrastructure/redis/redis.service';
 import {
     type AuthenticatedSessionUser,
     CurrentUser,
@@ -107,6 +109,10 @@ export class UpdateUserDto {
     @IsOptional()
     @IsBoolean()
     isActive?: boolean;
+
+    @IsOptional()
+    @IsBoolean()
+    requiresPasswordReset?: boolean;
 }
 
 export class AssignRoleDto {
@@ -121,6 +127,7 @@ export class UsersService {
         private readonly passwordHasher: PasswordHasherService,
         private readonly sessionService: SessionService,
         private readonly auditLogs: AuditLogsService,
+        @Optional() private readonly redis?: RedisService,
     ) {}
 
     async findAll(params: {
@@ -128,13 +135,21 @@ export class UsersService {
         limit?: number;
         search?: string;
         adminOnly?: boolean;
+        status?: 'all' | 'active' | 'locked' | 'deleted';
     }): Promise<PaginatedData<UserDto>> {
         const page = Math.max(1, params.page ?? 1);
         const limit = Math.min(200, Math.max(1, params.limit ?? 50));
         const skip = (page - 1) * limit;
+        const status = params.status ?? 'all';
 
         const where: Prisma.UserWhereInput = {
-            deletedAt: null,
+            ...(status === 'deleted'
+                ? { deletedAt: { not: null } }
+                : status === 'locked'
+                  ? { deletedAt: null, isActive: false }
+                  : status === 'active'
+                    ? { deletedAt: null, isActive: true }
+                    : { deletedAt: null }),
             ...(params.adminOnly
                 ? {
                       userRoles: {
@@ -232,6 +247,7 @@ export class UsersService {
             include: { userRoles: { include: { role: true } } },
         });
 
+        await this.redis?.invalidateByPrefix('cache:dashboard:');
         await this.auditLogs.record({
             actorUserId: actor.userId,
             action: 'ADMIN_USER_CREATED',
@@ -263,7 +279,12 @@ export class UsersService {
             throw new NotFoundException('Không tìm thấy tài khoản.');
         }
 
-        if (!isAdmin && (dto.isActive !== undefined || dto.username !== undefined)) {
+        if (
+            !isAdmin &&
+            (dto.isActive !== undefined ||
+                dto.username !== undefined ||
+                dto.requiresPasswordReset !== undefined)
+        ) {
             throw new ForbiddenException('Không được phép thay đổi trạng thái hoặc tên đăng nhập.');
         }
 
@@ -300,6 +321,9 @@ export class UsersService {
                 ...(dto.email ? { email: dto.email.trim().toLowerCase() } : {}),
                 ...(dto.avatarMediaId !== undefined ? { avatarMediaId: dto.avatarMediaId } : {}),
                 ...(isAdmin && dto.isActive !== undefined ? { isActive: dto.isActive } : {}),
+                ...(isAdmin && dto.requiresPasswordReset !== undefined
+                    ? { requiresPasswordReset: dto.requiresPasswordReset }
+                    : {}),
                 ...(passwordHashUpdate
                     ? { passwordHash: passwordHashUpdate, requiresPasswordReset: false }
                     : {}),
@@ -311,6 +335,7 @@ export class UsersService {
             await this.sessionService.revokeAllUserSessions(id);
         }
 
+        await this.redis?.invalidateByPrefix('cache:dashboard:');
         await this.auditLogs.record({
             actorUserId: actor.userId,
             action: 'USER_UPDATED',
@@ -371,6 +396,7 @@ export class UsersService {
 
         await this.sessionService.revokeAllUserSessions(id);
 
+        await this.redis?.invalidateByPrefix('cache:dashboard:');
         await this.auditLogs.record({
             actorUserId: actor.userId,
             action: 'ADMIN_USER_DELETED',
@@ -381,6 +407,70 @@ export class UsersService {
         });
 
         return { deleted: true };
+    }
+
+    async restoreUser(
+        id: number,
+        actor: AuthenticatedSessionUser,
+        ipAddress?: string,
+    ): Promise<UserDto> {
+        const target = await this.prisma.user.findUnique({
+            where: { id },
+            include: { userRoles: { include: { role: true } } },
+        });
+        if (!target) {
+            throw new NotFoundException('Không tìm thấy tài khoản.');
+        }
+        if (!target.deletedAt) {
+            throw new BadRequestException('Tài khoản này chưa bị xóa mềm.');
+        }
+
+        const restored = await this.prisma.user.update({
+            where: { id },
+            data: {
+                deletedAt: null,
+                isActive: true,
+            },
+            include: { userRoles: { include: { role: true } } },
+        });
+
+        await this.redis?.invalidateByPrefix('cache:dashboard:');
+        await this.auditLogs.record({
+            actorUserId: actor.userId,
+            action: 'ADMIN_USER_RESTORED',
+            entityType: 'User',
+            entityId: id,
+            metadata: { username: restored.username, email: restored.email },
+            ipAddress,
+        });
+
+        return toUserDto(restored);
+    }
+
+    async forceRevokeUserSessions(
+        id: number,
+        actor: AuthenticatedSessionUser,
+        ipAddress?: string,
+    ): Promise<{ revoked: true }> {
+        const target = await this.prisma.user.findUnique({
+            where: { id },
+            select: { id: true, username: true },
+        });
+        if (!target) {
+            throw new NotFoundException('Không tìm thấy tài khoản.');
+        }
+
+        await this.sessionService.revokeAllUserSessions(id);
+        await this.auditLogs.record({
+            actorUserId: actor.userId,
+            action: 'ADMIN_USER_SESSIONS_REVOKED',
+            entityType: 'User',
+            entityId: id,
+            metadata: { username: target.username },
+            ipAddress,
+        });
+
+        return { revoked: true };
     }
 
     async listAuthorities(adminOnly = false): Promise<UserAuthorityEntryDto[]> {
@@ -533,12 +623,14 @@ export class UsersController {
         @Query('limit') limit?: string,
         @Query('search') search?: string,
         @Query('adminOnly') adminOnly?: string,
+        @Query('status') status?: 'all' | 'active' | 'locked' | 'deleted',
     ) {
         return this.usersService.findAll({
             page: page ? Number(page) : 1,
             limit: limit ? Number(limit) : 100,
             search,
             adminOnly: adminOnly === 'true',
+            status,
         });
     }
 
@@ -602,6 +694,28 @@ export class UsersController {
         @Req() req: RequestWithAuth,
     ) {
         return this.usersService.softDelete(id, actor, req.ip);
+    }
+
+    @Roles(RoleCode.ADMIN)
+    @Post(':id/restore')
+    @ApiOperation({ summary: 'Restore a soft-deleted user account (Admin only)' })
+    async restore(
+        @Param('id', ParseIntPipe) id: number,
+        @CurrentUser() actor: AuthenticatedSessionUser,
+        @Req() req: RequestWithAuth,
+    ) {
+        return this.usersService.restoreUser(id, actor, req.ip);
+    }
+
+    @Roles(RoleCode.ADMIN)
+    @Post(':id/revoke-sessions')
+    @ApiOperation({ summary: 'Force-revoke all active Redis sessions of a user (Admin only)' })
+    async revokeSessions(
+        @Param('id', ParseIntPipe) id: number,
+        @CurrentUser() actor: AuthenticatedSessionUser,
+        @Req() req: RequestWithAuth,
+    ) {
+        return this.usersService.forceRevokeUserSessions(id, actor, req.ip);
     }
 
     @Roles(RoleCode.ADMIN)

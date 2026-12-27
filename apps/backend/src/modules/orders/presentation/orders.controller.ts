@@ -22,6 +22,7 @@ import {
     Roles,
 } from '../../../common/decorators/auth.decorators';
 import {
+    AdminOverrideOrderDto,
     ConfirmOrderRefundDto,
     CreateCheckoutDto,
     UpdateOrderStatusDto,
@@ -60,18 +61,32 @@ export class OrdersController {
 
     @Roles(RoleCode.ADMIN, RoleCode.STAFF)
     @Get()
-    @ApiOperation({ summary: 'List all orders with filtering (Admin & Staff only)' })
+    @ApiOperation({ summary: 'List all orders with filtering and search (Admin & Staff only)' })
     async listAll(
         @Query('page') page?: string,
         @Query('limit') limit?: string,
-        @Query('paymentStatus') paymentStatus?: PaymentStatus,
-        @Query('orderStatus') orderStatus?: OrderStatus,
+        @Query('paymentStatus') paymentStatus?: string,
+        @Query('orderStatus') orderStatus?: string,
+        @Query('search') search?: string,
+        @Query('q') q?: string,
+        @Query('keyword') keyword?: string,
     ) {
+        const validOrderStatus =
+            orderStatus && Object.values(OrderStatus).includes(orderStatus as OrderStatus)
+                ? (orderStatus as OrderStatus)
+                : undefined;
+        const validPaymentStatus =
+            paymentStatus && Object.values(PaymentStatus).includes(paymentStatus as PaymentStatus)
+                ? (paymentStatus as PaymentStatus)
+                : undefined;
+        const effectiveSearch = (search ?? q ?? keyword)?.trim() || undefined;
+
         return this.ordersService.listAllOrders({
             page: page ? Number(page) : 1,
             limit: limit ? Number(limit) : 20,
-            paymentStatus,
-            orderStatus,
+            paymentStatus: validPaymentStatus,
+            orderStatus: validOrderStatus,
+            search: effectiveSearch,
         });
     }
 
@@ -123,5 +138,20 @@ export class OrdersController {
         @Req() req: RequestWithAuth,
     ) {
         return this.ordersService.confirmOrderRefund(id, dto, actor, req.ip);
+    }
+
+    @Roles(RoleCode.ADMIN)
+    @Patch(':id/admin-override')
+    @ApiOperation({
+        summary:
+            'Direct exception override on order address, statuses, payment sync, amounts, and inventory (ADMIN only)',
+    })
+    async adminOverride(
+        @Param('id', ParseIntPipe) id: number,
+        @Body() dto: AdminOverrideOrderDto,
+        @CurrentUser() actor: AuthenticatedSessionUser,
+        @Req() req: RequestWithAuth,
+    ) {
+        return this.ordersService.adminOverrideOrder(id, dto, actor, req.ip);
     }
 }

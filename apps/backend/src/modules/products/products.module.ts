@@ -494,6 +494,124 @@ export class ProductsService {
 
         return { deleted: true };
     }
+
+    async findAllForAdmin(params: {
+        page?: number;
+        limit?: number;
+        categoryId?: string;
+        keyword?: string;
+        stockStatus?: 'all' | 'low' | 'out' | 'hidden' | 'deleted';
+    }): Promise<PaginatedData<ProductDto>> {
+        const page = Math.max(1, Number.isFinite(params.page) ? Number(params.page) : 1);
+        const limit = Math.min(
+            200,
+            Math.max(1, Number.isFinite(params.limit) ? Number(params.limit) : 20),
+        );
+        const skip = (page - 1) * limit;
+        const categoryId = params.categoryId?.trim() || undefined;
+        const rawKeyword = params.keyword?.trim() || undefined;
+        const normalizedKeyword = rawKeyword ? removeVietnameseAccents(rawKeyword) : undefined;
+        const stockStatus = params.stockStatus ?? 'all';
+        const parsedId =
+            rawKeyword && /^\d+$/.test(rawKeyword) && Number(rawKeyword) <= 2147483647
+                ? Number(rawKeyword)
+                : null;
+
+        const where: Prisma.ProductWhereInput = {
+            ...(stockStatus === 'deleted'
+                ? { deletedAt: { not: null } }
+                : stockStatus === 'hidden'
+                  ? { deletedAt: null, available: false }
+                  : stockStatus === 'out'
+                    ? { deletedAt: null, quantity: { lte: 0 } }
+                    : stockStatus === 'low'
+                      ? { deletedAt: null, quantity: { gt: 0, lte: 5 } }
+                      : { deletedAt: null }),
+            ...(categoryId ? { categoryId } : {}),
+            ...(normalizedKeyword
+                ? {
+                      OR: [
+                          { normalizedName: { contains: normalizedKeyword, mode: 'insensitive' } },
+                          { name: { contains: rawKeyword, mode: 'insensitive' } },
+                          { category: { name: { contains: rawKeyword, mode: 'insensitive' } } },
+                          ...(parsedId !== null ? [{ id: parsedId }] : []),
+                      ],
+                  }
+                : {}),
+        };
+
+        const [totalItems, rows] = await Promise.all([
+            this.prisma.product.count({ where }),
+            this.prisma.product.findMany({
+                where,
+                skip,
+                take: limit,
+                orderBy:
+                    stockStatus === 'low' || stockStatus === 'out'
+                        ? [{ quantity: 'asc' }, { id: 'asc' }]
+                        : { id: 'desc' },
+                include: { category: true },
+            }),
+        ]);
+
+        return {
+            items: rows.map(toProductDto),
+            page,
+            limit,
+            totalItems,
+            totalPages: Math.max(1, Math.ceil(totalItems / limit)),
+        };
+    }
+
+    async restore(
+        id: number,
+        actor: AuthenticatedSessionUser,
+        ipAddress?: string,
+    ): Promise<ProductDto> {
+        const existing = await this.prisma.product.findUnique({
+            where: { id },
+            include: { category: true },
+        });
+        if (!existing) {
+            throw new NotFoundException('Không tìm thấy sản phẩm.');
+        }
+        if (!existing.deletedAt) {
+            throw new BadRequestException('Sản phẩm này hiện đang hoạt động, không cần khôi phục.');
+        }
+
+        const restored = await this.prisma.$transaction(async (tx) => {
+            if (existing.category.deletedAt) {
+                await tx.category.update({
+                    where: { id: existing.categoryId },
+                    data: { deletedAt: null },
+                });
+            }
+            return tx.product.update({
+                where: { id },
+                data: {
+                    deletedAt: null,
+                    available: true,
+                },
+                include: { category: true },
+            });
+        });
+
+        await this.invalidateProductCaches(id);
+        await this.auditLogs.record({
+            actorUserId: actor.userId,
+            action: 'ADMIN_PRODUCT_RESTORED',
+            entityType: 'Product',
+            entityId: id,
+            metadata: {
+                name: restored.name,
+                quantity: restored.quantity,
+                categoryId: restored.categoryId,
+            },
+            ipAddress,
+        });
+
+        return toProductDto(restored);
+    }
 }
 
 @ApiTags('Products')
@@ -523,6 +641,27 @@ export class ProductsController {
             keyword,
             available: available === 'true' ? true : available === 'false' ? false : undefined,
             sort,
+        });
+    }
+
+    @Roles(RoleCode.ADMIN, RoleCode.STAFF)
+    @Get('admin/list')
+    @ApiOperation({
+        summary: 'Admin paginated product listing with stock status & soft-deleted filter',
+    })
+    async findAllForAdmin(
+        @Query('page') page?: string,
+        @Query('limit') limit?: string,
+        @Query('categoryId') categoryId?: string,
+        @Query('keyword') keyword?: string,
+        @Query('stockStatus') stockStatus?: 'all' | 'low' | 'out' | 'hidden' | 'deleted',
+    ) {
+        return this.productsService.findAllForAdmin({
+            page: page ? Number(page) : 1,
+            limit: limit ? Number(limit) : 20,
+            categoryId,
+            keyword,
+            stockStatus,
         });
     }
 
@@ -577,6 +716,17 @@ export class ProductsController {
         @Req() req: RequestWithAuth,
     ) {
         return this.productsService.softDelete(id, actor, req.ip);
+    }
+
+    @Roles(RoleCode.ADMIN)
+    @Post(':id/restore')
+    @ApiOperation({ summary: 'Restore a soft-deleted product (ADMIN only)' })
+    async restore(
+        @Param('id', ParseIntPipe) id: number,
+        @CurrentUser() actor: AuthenticatedSessionUser,
+        @Req() req: RequestWithAuth,
+    ) {
+        return this.productsService.restore(id, actor, req.ip);
     }
 }
 

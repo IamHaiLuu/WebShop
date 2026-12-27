@@ -5,7 +5,7 @@ import {
     ProductDetailDto,
     ProductDto,
 } from '@webshop/contracts';
-import { apiFetch } from '../lib/api-client';
+import { apiFetch, type ApiFetchOptions } from '../lib/api-client';
 
 export const catalogApi = {
     getCategories: () => apiFetch<CategoryDto[]>('/categories'),
@@ -35,6 +35,7 @@ export const catalogApi = {
             keyword?: string;
             available?: boolean;
         } = {},
+        options?: ApiFetchOptions,
     ) => {
         const qs = new URLSearchParams();
         if (params.page) qs.set('page', String(params.page));
@@ -43,7 +44,7 @@ export const catalogApi = {
         if (params.keyword) qs.set('keyword', params.keyword);
         if (params.available !== undefined) qs.set('available', String(params.available));
         const query = qs.toString();
-        return apiFetch<PaginatedData<ProductDto>>(`/products${query ? `?${query}` : ''}`);
+        return apiFetch<PaginatedData<ProductDto>>(`/products${query ? `?${query}` : ''}`, options);
     },
 
     getProductDetail: (id: number | string) =>

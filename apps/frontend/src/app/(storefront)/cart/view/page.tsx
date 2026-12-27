@@ -6,7 +6,7 @@ import { formatUsdPrice } from '@webshop/shared-utils';
 import { PageHeaderBanner } from '../../../../components/shared/PageHeaderBanner';
 import { ListLoadErrorState } from '../../../../components/shared/ListLoadErrorState';
 import { useAuthSession, useCart, useCartActions } from '../../../../hooks/use-shop-queries';
-import { resolveBackendThumbnailUrl } from '../../../../lib/media-url';
+import { handleProductImageError, resolveBackendThumbnailUrl } from '../../../../lib/media-url';
 
 export default function CartViewPage() {
     const { data: session } = useAuthSession();
@@ -93,13 +93,16 @@ export default function CartViewPage() {
                                                         </td>
                                                         <td className="indecor-product-thumbnail">
                                                             <img
-                                                                className="w-50"
+                                                                className="w-50 cart-table-thumb-img"
                                                                 src={resolveBackendThumbnailUrl(
                                                                     item.product,
                                                                 )}
                                                                 alt={item.product.name}
+                                                                width={80}
+                                                                height={80}
                                                                 loading="lazy"
                                                                 decoding="async"
+                                                                onError={handleProductImageError}
                                                             />
                                                         </td>
                                                         <td className="indecor-product-name">

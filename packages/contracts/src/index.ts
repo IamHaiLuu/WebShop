@@ -129,6 +129,7 @@ export interface UserDto {
     avatarMediaId: string | null;
     isActive: boolean;
     requiresPasswordReset: boolean;
+    deletedAt?: string | null;
     roles: RoleCode[];
     createdAt: string;
     updatedAt: string;
@@ -169,6 +170,7 @@ export interface CategoryDto {
     note: string;
     description: string;
     productCount?: number;
+    deletedAt?: string | null;
     createdAt: string;
     updatedAt: string;
 }
@@ -213,6 +215,7 @@ export interface ProductDto {
         description: string;
     };
     createDate: string;
+    deletedAt?: string | null;
     createdAt: string;
     updatedAt: string;
 }
@@ -341,6 +344,95 @@ export interface ContinuePaymentResultDto {
     paymentUrl: string;
 }
 
+export enum InventoryTxType {
+    INITIAL_SEED = 'INITIAL_SEED',
+    RESERVE = 'RESERVE',
+    COMMIT = 'COMMIT',
+    RELEASE = 'RELEASE',
+    ADMIN_ADJUST = 'ADMIN_ADJUST',
+}
+
+export type AdminOrderOverrideInventoryAction = 'NONE' | 'RELEASE' | 'RESERVE';
+
+export interface AdminOrderOverridePayload {
+    address?: string;
+    country?: string;
+    postalCode?: string;
+    orderStatus?: OrderStatus;
+    paymentStatus?: PaymentStatus;
+    cancelReason?: OrderCancelReason | null;
+    vnpayTransactionId?: string | null;
+    shippingFeeUsd?: string;
+    totalAmount?: string;
+    inventoryAction?: AdminOrderOverrideInventoryAction;
+    overrideReason: string;
+}
+
+export interface InventoryTransactionDto {
+    id: string;
+    productId: number;
+    productName: string;
+    orderId: number | null;
+    orderCode: string | null;
+    actorUserId: number | null;
+    actorUsername: string | null;
+    type: InventoryTxType;
+    quantityDelta: number;
+    balanceAfter: number;
+    note: string | null;
+    createdAt: string;
+}
+
+export interface InventorySummaryDto {
+    activeSkuCount: number;
+    totalStockUnits: number;
+    lowStockCount: number;
+    outOfStockCount: number;
+    hiddenProductCount: number;
+    deletedProductCount: number;
+    expiredReservationOrderCount: number;
+}
+
+export interface AdminInventoryAdjustPayload {
+    productId: number;
+    mode: 'DELTA' | 'SET';
+    quantity: number;
+    note: string;
+    available?: boolean;
+}
+
+export interface AuditLogDto {
+    id: string;
+    actorUserId: number | null;
+    actorUsername: string | null;
+    actorFullname: string | null;
+    action: string;
+    entityType: string;
+    entityId: string | null;
+    metadata: Record<string, unknown> | null;
+    ipAddress: string | null;
+    createdAt: string;
+}
+
+export interface AdminContactMessageDto {
+    id: string;
+    name: string;
+    email: string;
+    phone: string;
+    message: string;
+    ipAddress: string | null;
+    createdAt: string;
+}
+
+export interface AdminNewsletterSubscriberDto {
+    id: string;
+    email: string;
+    isActive: boolean;
+    ipAddress: string | null;
+    createdAt: string;
+    updatedAt: string;
+}
+
 export interface DashboardActivityItemDto {
     id: string;
     dateLabel: string;
@@ -362,6 +454,62 @@ export interface DashboardSummaryDto {
     latestCustomer: UserDto | null;
     recentActivities: DashboardActivityItemDto[];
     revenueByDay: Array<{ date: string; revenue: number; orders: number }>;
+    periodDays: number;
+    periodRevenueUsd: string;
+    periodRevenueFormatted: string;
+    periodPaidOrderCount: number;
+    averageOrderValueUsd: string;
+    averageOrderValueFormatted: string;
+    paymentSuccessRate: number;
+    refundedOrderCount: number;
+    refundedAmountUsd: string;
+    refundedAmountFormatted: string;
+    refundPendingCount: number;
+    refundPendingAmountUsd: string;
+    refundPendingAmountFormatted: string;
+    pendingOrderCount: number;
+    expiredReservationOrderCount: number;
+    lowStockProductCount: number;
+    outOfStockProductCount: number;
+    hiddenProductCount: number;
+    deletedProductCount: number;
+    lockedCustomerCount: number;
+    deletedCustomerCount: number;
+    contactMessageCount: number;
+    newsletterSubscriberCount: number;
+    orderStatusBreakdown: Array<{ status: OrderStatus; count: number }>;
+    paymentStatusBreakdown: Array<{ status: PaymentStatus; count: number; amountUsd: number }>;
+    topProducts: Array<{
+        productId: number | null;
+        productName: string;
+        unitsSold: number;
+        revenueUsd: number;
+    }>;
+    categoryBreakdown: Array<{
+        categoryId: string;
+        categoryName: string;
+        productCount: number;
+        stockUnits: number;
+        revenueUsd: number;
+    }>;
+    lowStockProducts: Array<{
+        id: number;
+        name: string;
+        categoryName: string;
+        quantity: number;
+        price: string;
+        available: boolean;
+    }>;
+    attentionOrders: Array<{
+        id: number;
+        orderCode: string;
+        customerFullname: string;
+        orderStatus: OrderStatus;
+        paymentStatus: PaymentStatus;
+        totalAmount: string;
+        createdAt: string;
+        reservationExpiresAt: string | null;
+    }>;
 }
 
 // ============================================================================
