@@ -1,0 +1,422 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum RoleCodeEnum {
+  ADMIN
+  STAFF
+  CUSTOMER
+
+  @@map("role_code_enum")
+}
+
+enum MediaPurposeEnum {
+  PRODUCT
+  CATEGORY
+  AVATAR
+  DOCUMENT
+
+  @@map("media_purpose_enum")
+}
+
+enum MediaVariantEnum {
+  ORIGINAL
+  DETAIL
+  THUMBNAIL
+  AVATAR
+
+  @@map("media_variant_enum")
+}
+
+enum OrderStatusEnum {
+  PENDING
+  CONFIRMED
+  PROCESSING
+  COMPLETED
+  CANCELLED
+
+  @@map("order_status_enum")
+}
+
+enum PaymentStatusEnum {
+  PENDING
+  PAID
+  FAILED
+  CANCELLED
+  REFUNDED
+
+  @@map("payment_status_enum")
+}
+
+enum PaymentProviderEnum {
+  VNPAY
+  MOCK
+  COD
+
+  @@map("payment_provider_enum")
+}
+
+enum InventoryTxTypeEnum {
+  INITIAL_SEED
+  RESERVE
+  COMMIT
+  RELEASE
+  ADMIN_ADJUST
+
+  @@map("inventory_tx_type_enum")
+}
+
+model User {
+  id                    Int       @id @default(autoincrement())
+  legacyId              Int?      @unique @map("legacy_id")
+  username              String    @unique @db.VarChar(60)
+  passwordHash          String?   @map("password_hash") @db.VarChar(255)
+  fullname              String    @db.VarChar(120)
+  email                 String    @unique @db.VarChar(150)
+  avatarMediaId         String?   @map("avatar_media_id") @db.Uuid
+  legacyPhotoUrl        String?   @map("legacy_photo_url") @db.VarChar(500)
+  oauthProvider         String?   @map("oauth_provider") @db.VarChar(30)
+  oauthSubject          String?   @map("oauth_subject") @db.VarChar(150)
+  isActive              Boolean   @default(true) @map("is_active")
+  requiresPasswordReset Boolean   @default(false) @map("requires_password_reset")
+  deletedAt             DateTime? @map("deleted_at")
+  createdAt             DateTime  @default(now()) @map("created_at")
+  updatedAt             DateTime  @updatedAt @map("updated_at")
+
+  avatarMedia           Media?                 @relation("UserAvatarMedia", fields: [avatarMediaId], references: [id], onDelete: SetNull)
+  userRoles             UserRole[]
+  cart                  Cart?
+  wishlistItems         WishlistItem[]
+  orders                Order[]
+  passwordResetTokens   PasswordResetToken[]
+  auditLogs             AuditLog[]             @relation("AuditActor")
+  inventoryTransactions InventoryTransaction[] @relation("InventoryActor")
+  uploadedMedia         Media[]                @relation("MediaUploader")
+
+  @@index([email])
+  @@index([deletedAt])
+  @@map("users")
+}
+
+model Role {
+  id          String       @id @default(uuid()) @db.Uuid
+  code        RoleCodeEnum @unique
+  legacyCode  String       @unique @map("legacy_code") @db.VarChar(10)
+  name        String       @db.VarChar(60)
+  description String?      @db.VarChar(255)
+  createdAt   DateTime     @default(now()) @map("created_at")
+  updatedAt   DateTime     @updatedAt @map("updated_at")
+
+  userRoles       UserRole[]
+  rolePermissions RolePermission[]
+
+  @@map("roles")
+}
+
+model Permission {
+  id          String   @id @default(uuid()) @db.Uuid
+  code        String   @unique @db.VarChar(80)
+  description String?  @db.VarChar(255)
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  rolePermissions RolePermission[]
+
+  @@map("permissions")
+}
+
+model UserRole {
+  id        String   @id @default(uuid()) @db.Uuid
+  legacyId  Int?     @unique @map("legacy_id")
+  userId    Int      @map("user_id")
+  roleId    String   @map("role_id") @db.Uuid
+  createdAt DateTime @default(now()) @map("created_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  role Role @relation(fields: [roleId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, roleId])
+  @@index([roleId])
+  @@map("user_roles")
+}
+
+model RolePermission {
+  roleId       String   @map("role_id") @db.Uuid
+  permissionId String   @map("permission_id") @db.Uuid
+  createdAt    DateTime @default(now()) @map("created_at")
+
+  role       Role       @relation(fields: [roleId], references: [id], onDelete: Cascade)
+  permission Permission @relation(fields: [permissionId], references: [id], onDelete: Cascade)
+
+  @@id([roleId, permissionId])
+  @@map("role_permissions")
+}
+
+model Category {
+  id          String    @id @db.VarChar(16)
+  name        String    @db.VarChar(100)
+  note        String    @default("") @db.VarChar(255)
+  description String    @default("") @db.VarChar(500)
+  mediaId     String?   @map("media_id") @db.Uuid
+  deletedAt   DateTime? @map("deleted_at")
+  createdAt   DateTime  @default(now()) @map("created_at")
+  updatedAt   DateTime  @updatedAt @map("updated_at")
+
+  media    Media?    @relation("CategoryMedia", fields: [mediaId], references: [id], onDelete: SetNull)
+  products Product[]
+
+  @@index([deletedAt])
+  @@map("categories")
+}
+
+model Media {
+  id               String           @id @default(uuid()) @db.Uuid
+  parentMediaId    String?          @map("parent_media_id") @db.Uuid
+  purpose          MediaPurposeEnum
+  variant          MediaVariantEnum
+  bucket           String           @db.VarChar(80)
+  objectKey        String           @map("object_key") @db.VarChar(255)
+  originalFilename String           @map("original_filename") @db.VarChar(255)
+  mimeType         String           @map("mime_type") @db.VarChar(80)
+  size             Int
+  width            Int?
+  height           Int?
+  checksum         String           @db.VarChar(64)
+  isPrivate        Boolean          @default(false) @map("is_private")
+  uploadedByUserId Int?             @map("uploaded_by_user_id")
+  createdAt        DateTime         @default(now()) @map("created_at")
+
+  parentMedia      Media?         @relation("MediaVariants", fields: [parentMediaId], references: [id], onDelete: Cascade)
+  childVariants    Media[]        @relation("MediaVariants")
+  uploadedBy       User?          @relation("MediaUploader", fields: [uploadedByUserId], references: [id], onDelete: SetNull)
+  userAvatars      User[]         @relation("UserAvatarMedia")
+  categories       Category[]     @relation("CategoryMedia")
+  primaryProducts  Product[]      @relation("ProductPrimaryMedia")
+  productImageRows ProductImage[]
+
+  @@unique([bucket, objectKey])
+  @@index([checksum, purpose, variant])
+  @@index([parentMediaId])
+  @@map("media")
+}
+
+model Product {
+  id             Int       @id @default(autoincrement())
+  legacyId       Int?      @unique @map("legacy_id")
+  name           String    @db.VarChar(150)
+  normalizedName String    @default("") @map("normalized_name") @db.VarChar(150)
+  price          Decimal   @default(0) @db.Decimal(12, 2)
+  currency       String    @default("USD") @db.VarChar(3)
+  quantity       Int       @default(0)
+  available      Boolean   @default(true)
+  categoryId     String    @map("category_id") @db.VarChar(16)
+  primaryMediaId String?   @map("primary_media_id") @db.Uuid
+  legacyImageUrl String?   @map("legacy_image_url") @db.VarChar(500)
+  legacyPublicId String?   @map("legacy_public_id") @db.VarChar(255)
+  createDate     DateTime  @default(now()) @map("create_date") @db.Date
+  deletedAt      DateTime? @map("deleted_at")
+  createdAt      DateTime  @default(now()) @map("created_at")
+  updatedAt      DateTime  @updatedAt @map("updated_at")
+
+  category              Category               @relation(fields: [categoryId], references: [id], onDelete: Restrict)
+  primaryMedia          Media?                 @relation("ProductPrimaryMedia", fields: [primaryMediaId], references: [id], onDelete: SetNull)
+  productImages         ProductImage[]
+  cartItems             CartItem[]
+  wishlistItems         WishlistItem[]
+  orderItems            OrderItem[]
+  inventoryTransactions InventoryTransaction[]
+
+  @@index([categoryId, available, deletedAt])
+  @@index([normalizedName])
+  @@index([price])
+  @@index([createdAt])
+  @@map("products")
+}
+
+model ProductImage {
+  id        String   @id @default(uuid()) @db.Uuid
+  productId Int      @map("product_id")
+  mediaId   String   @map("media_id") @db.Uuid
+  isPrimary Boolean  @default(false) @map("is_primary")
+  sortOrder Int      @default(0) @map("sort_order")
+  createdAt DateTime @default(now()) @map("created_at")
+
+  product Product @relation(fields: [productId], references: [id], onDelete: Cascade)
+  media   Media   @relation(fields: [mediaId], references: [id], onDelete: Restrict)
+
+  @@unique([productId, mediaId])
+  @@index([mediaId])
+  @@map("product_images")
+}
+
+model Cart {
+  id        String   @id @default(uuid()) @db.Uuid
+  userId    Int      @unique @map("user_id")
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  user  User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  items CartItem[]
+
+  @@map("carts")
+}
+
+model CartItem {
+  id        String   @id @default(uuid()) @db.Uuid
+  cartId    String   @map("cart_id") @db.Uuid
+  productId Int      @map("product_id")
+  quantity  Int      @default(1)
+  unitPrice Decimal  @map("unit_price") @db.Decimal(12, 2)
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  cart    Cart    @relation(fields: [cartId], references: [id], onDelete: Cascade)
+  product Product @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  @@unique([cartId, productId])
+  @@index([productId])
+  @@map("cart_items")
+}
+
+model WishlistItem {
+  id        String   @id @default(uuid()) @db.Uuid
+  userId    Int      @map("user_id")
+  productId Int      @map("product_id")
+  createdAt DateTime @default(now()) @map("created_at")
+
+  user    User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  product Product @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, productId])
+  @@index([productId])
+  @@map("wishlist_items")
+}
+
+model Order {
+  id                    Int               @id @default(autoincrement())
+  legacyId              BigInt?           @unique @map("legacy_id")
+  orderCode             String            @unique @map("order_code") @db.VarChar(40)
+  userId                Int               @map("user_id")
+  address               String            @db.VarChar(255)
+  country               String?           @default("Vietnam") @db.VarChar(80)
+  postalCode            String?           @map("postal_code") @db.VarChar(30)
+  orderStatus           OrderStatusEnum   @default(PENDING) @map("order_status")
+  paymentStatus         PaymentStatusEnum @default(PENDING) @map("payment_status")
+  currency              String            @default("USD") @db.VarChar(3)
+  totalAmount           Decimal           @map("total_amount") @db.Decimal(12, 2)
+  vnpayTransactionId    String?           @map("vnpay_transaction_id") @db.VarChar(100)
+  reservationExpiresAt  DateTime?         @map("reservation_expires_at")
+  inventoryReleasedAt   DateTime?         @map("inventory_released_at")
+  createdAt             DateTime          @default(now()) @map("created_at")
+  updatedAt             DateTime          @updatedAt @map("updated_at")
+
+  user                  User                   @relation(fields: [userId], references: [id], onDelete: Restrict)
+  items                 OrderItem[]
+  payments              Payment[]
+  inventoryTransactions InventoryTransaction[]
+
+  @@index([userId, createdAt])
+  @@index([paymentStatus, createdAt])
+  @@index([orderStatus, reservationExpiresAt])
+  @@map("orders")
+}
+
+model OrderItem {
+  id                   String   @id @default(uuid()) @db.Uuid
+  legacyId             BigInt?  @unique @map("legacy_id")
+  orderId              Int      @map("order_id")
+  productId            Int?     @map("product_id")
+  productNameSnapshot  String   @map("product_name_snapshot") @db.VarChar(150)
+  productImageSnapshot String   @map("product_image_snapshot") @db.VarChar(500)
+  unitPrice            Decimal  @map("unit_price") @db.Decimal(12, 2)
+  quantity             Int      @default(1)
+  lineTotal            Decimal  @map("line_total") @db.Decimal(12, 2)
+  createdAt            DateTime @default(now()) @map("created_at")
+
+  order   Order    @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  product Product? @relation(fields: [productId], references: [id], onDelete: SetNull)
+
+  @@index([orderId])
+  @@index([productId])
+  @@map("order_items")
+}
+
+model Payment {
+  id                    String              @id @default(uuid()) @db.Uuid
+  orderId               Int                 @map("order_id")
+  provider              PaymentProviderEnum
+  status                PaymentStatusEnum   @default(PENDING)
+  transactionRef        String              @unique @map("transaction_ref") @db.VarChar(80)
+  externalTransactionId String?             @map("external_transaction_id") @db.VarChar(100)
+  amountUsd             Decimal             @map("amount_usd") @db.Decimal(12, 2)
+  exchangeRateUsdToVnd  Decimal?            @map("exchange_rate_usd_to_vnd") @db.Decimal(12, 2)
+  amountVnd             Decimal?            @map("amount_vnd") @db.Decimal(15, 0)
+  responseCode          String?             @map("response_code") @db.VarChar(20)
+  callbackPayload       Json?               @map("callback_payload")
+  paidAt                DateTime?           @map("paid_at")
+  createdAt             DateTime            @default(now()) @map("created_at")
+  updatedAt             DateTime            @updatedAt @map("updated_at")
+
+  order Order @relation(fields: [orderId], references: [id], onDelete: Restrict)
+
+  @@index([orderId, status])
+  @@index([externalTransactionId])
+  @@map("payments")
+}
+
+model InventoryTransaction {
+  id            String              @id @default(uuid()) @db.Uuid
+  productId     Int                 @map("product_id")
+  orderId       Int?                @map("order_id")
+  actorUserId   Int?                @map("actor_user_id")
+  type          InventoryTxTypeEnum
+  quantityDelta Int                 @map("quantity_delta")
+  balanceAfter  Int                 @map("balance_after")
+  note          String?             @db.VarChar(255)
+  createdAt     DateTime            @default(now()) @map("created_at")
+
+  product Product @relation(fields: [productId], references: [id], onDelete: Restrict)
+  order   Order?  @relation(fields: [orderId], references: [id], onDelete: SetNull)
+  actor   User?   @relation("InventoryActor", fields: [actorUserId], references: [id], onDelete: SetNull)
+
+  @@index([productId, createdAt])
+  @@index([orderId])
+  @@map("inventory_transactions")
+}
+
+model AuditLog {
+  id          String   @id @default(uuid()) @db.Uuid
+  actorUserId Int?     @map("actor_user_id")
+  action      String   @db.VarChar(100)
+  entityType  String   @map("entity_type") @db.VarChar(60)
+  entityId    String?  @map("entity_id") @db.VarChar(80)
+  metadata    Json?
+  ipAddress   String?  @map("ip_address") @db.VarChar(64)
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  actor User? @relation("AuditActor", fields: [actorUserId], references: [id], onDelete: SetNull)
+
+  @@index([actorUserId, createdAt])
+  @@index([entityType, entityId])
+  @@index([createdAt])
+  @@map("audit_logs")
+}
+
+model PasswordResetToken {
+  id        String    @id @default(uuid()) @db.Uuid
+  userId    Int       @map("user_id")
+  tokenHash String    @unique @map("token_hash") @db.VarChar(64)
+  expiresAt DateTime  @map("expires_at")
+  usedAt    DateTime? @map("used_at")
+  createdAt DateTime  @default(now()) @map("created_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, expiresAt])
+  @@map("password_reset_tokens")
+}

@@ -1,0 +1,570 @@
+{
+  "startedAt": "2026-12-27T05:49:43.223Z",
+  "completedAt": "2026-12-27T05:49:43.242Z",
+  "dryRun": true,
+  "source": "database.sql",
+  "tables": {
+    "roles": {
+      "sourceCount": 3,
+      "migratedCount": 3,
+      "skippedCount": 0,
+      "errorCount": 0
+    },
+    "categories": {
+      "sourceCount": 8,
+      "migratedCount": 8,
+      "skippedCount": 0,
+      "errorCount": 0
+    },
+    "users": {
+      "sourceCount": 23,
+      "migratedCount": 23,
+      "skippedCount": 0,
+      "errorCount": 0
+    },
+    "user_roles": {
+      "sourceCount": 24,
+      "migratedCount": 24,
+      "skippedCount": 0,
+      "errorCount": 0
+    },
+    "products": {
+      "sourceCount": 77,
+      "migratedCount": 77,
+      "skippedCount": 0,
+      "errorCount": 0
+    },
+    "orders": {
+      "sourceCount": 0,
+      "migratedCount": 0,
+      "skippedCount": 0,
+      "errorCount": 0
+    },
+    "order_items": {
+      "sourceCount": 0,
+      "migratedCount": 0,
+      "skippedCount": 0,
+      "errorCount": 0
+    },
+    "cart_items": {
+      "sourceCount": 0,
+      "migratedCount": 0,
+      "skippedCount": 0,
+      "errorCount": 0
+    },
+    "wishlist_items": {
+      "sourceCount": 0,
+      "migratedCount": 0,
+      "skippedCount": 0,
+      "errorCount": 0
+    }
+  },
+  "idMappings": {
+    "roles": {
+      "DIRE": "ADMIN",
+      "STAF": "STAFF",
+      "CUST": "CUSTOMER"
+    },
+    "usersCount": 23,
+    "productsCount": 77,
+    "ordersCount": 0
+  },
+  "errors": [],
+  "manualReview": {
+    "accountsRequiringPasswordReset": [
+      "admin",
+      "staff",
+      "user",
+      "anatr",
+      "anton",
+      "arout",
+      "bergs",
+      "blaus",
+      "blonp",
+      "bottm",
+      "bsbev",
+      "cactu",
+      "centc",
+      "chops",
+      "commi",
+      "consh",
+      "dracd",
+      "dumon",
+      "eastc",
+      "ernsh",
+      "famia",
+      "fissa",
+      "folig"
+    ],
+    "usersWithoutExplicitRolesAssignedDefaultCustomer": [
+      "famia",
+      "fissa",
+      "folig"
+    ],
+    "duplicateEmailsResolved": [],
+    "unmigratedExternalImages": [
+      {
+        "entity": "products",
+        "id": 1001,
+        "imageRef": "https://res.cloudinary.com/djhidgxfo/image/upload/v1750695649/images/fsrdtvizfdlcvczw0ppe.jpg",
+        "reason": "External image URL not downloaded automatically without local authorized asset file"
+      },
+      {
+        "entity": "products",
+        "id": 1002,
+        "imageRef": "https://res.cloudinary.com/djhidgxfo/image/upload/v1750696012/images/gulmnwabn4lhfxtjim5r.jpg",
+        "reason": "External image URL not downloaded automatically without local authorized asset file"
+      },
+      {
+        "entity": "products",
+        "id": 1003,
+        "imageRef": "https://res.cloudinary.com/djhidgxfo/image/upload/v1750696043/images/fquabyzc5ehcoltbinfr.jpg",
+        "reason": "External image URL not downloaded automatically without local authorized asset file"
+      },
+      {
+        "entity": "products",
+        "id": 1004,
+        "imageRef": "https://res.cloudinary.com/djhidgxfo/image/upload/v1750696061/images/lmoap4oqklay6d7sosbn.jpg",
+        "reason": "External image URL not downloaded automatically without local authorized asset file"
+      },
+      {
+        "entity": "products",
+        "id": 1005,
+        "imageRef": "https://res.cloudinary.com/djhidgxfo/image/upload/v1750696077/images/p72vszd9vtq5ny5ah5ck.jpg",
+        "reason": "External image URL not downloaded automatically without local authorized asset file"
+      },
+      {
+        "entity": "products",
+        "id": 1006,
+        "imageRef": "https://res.cloudinary.com/djhidgxfo/image/upload/v1750696132/images/geugldro87b7dd6oi68n.jpg",
+        "reason": "External image URL not downloaded automatically without local authorized asset file"
+      },
+      {
+        "entity": "products",
+        "id": 1007,
+        "imageRef": "https://res.cloudinary.com/djhidgxfo/image/upload/v1750696147/images/d9fuybdn08upvkvmmnnb.jpg",
+        "reason": "External image URL not downloaded automatically without local authorized asset file"
+      },
+      {
+        "entity": "products",
+        "id": 1008,
+        "imageRef": "https://res.cloudinary.com/djhidgxfo/image/upload/v1750696169/images/r9b6yb0ed5yp6rsrnhby.jpg",
+        "reason": "External image URL not downloaded automatically without local authorized asset file"
+      },
+      {
+        "entity": "products",
+        "id": 1009,
+        "imageRef": "https://res.cloudinary.com/djhidgxfo/image/upload/v1750696191/images/koz0bhuggzllwja6pc0e.jpg",
+        "reason": "External image URL not downloaded automatically without local authorized asset file"
+      },
+      {
+        "entity": "products",
+        "id": 1010,
+        "imageRef": "https://res.cloudinary.com/djhidgxfo/image/upload/v1750696246/images/adgolcvamozirxvtottq.jpg",
+        "reason": "External image URL not downloaded automatically without local authorized asset file"
+      },
+      {
+        "entity": "products",
+        "id": 1011,
+        "imageRef": "https://res.cloudinary.com/djhidgxfo/image/upload/v1750696274/images/f21b5npdn5knrox8g39s.jpg",
+        "reason": "External image URL not downloaded automatically without local authorized asset file"
+      },
+      {
+        "entity": "products",
+        "id": 1012,
+        "imageRef": "https://res.cloudinary.com/djhidgxfo/image/upload/v1750696291/images/vckkpjtlx3ta5ar1kgp3.jpg",
+        "reason": "External image URL not downloaded automatically without local authorized asset file"
+      },
+      {
+        "entity": "products",
+        "id": 1013,
+        "imageRef": "https://res.cloudinary.com/djhidgxfo/image/upload/v1750696313/images/akw9vvatt9uu7p2q244w.jpg",
+        "reason": "External image URL not downloaded automatically without local authorized asset file"
+      },
+      {
+        "entity": "products",
+        "id": 1014,
+        "imageRef": "https://res.cloudinary.com/djhidgxfo/image/upload/v1750696335/images/n0mafzafk5xtpqfbzqrp.jpg",
+        "reason": "External image URL not downloaded automatically without local authorized asset file"
+      },
+      {
+        "entity": "products",
+        "id": 1015,
+        "imageRef": "https://res.cloudinary.com/djhidgxfo/image/upload/v1750696353/images/t2bqtum4qbcbzoseznsy.jpg",
+        "reason": "External image URL not downloaded automatically without local authorized asset file"
+      },
+      {
+        "entity": "products",
+        "id": 1016,
+        "imageRef": "https://res.cloudinary.com/djhidgxfo/image/upload/v1750696372/images/uz1ksvmfyfbvhsb6ke2x.jpg",
+        "reason": "External image URL not downloaded automatically without local authorized asset file"
+      },
+      {
+        "entity": "products",
+        "id": 1017,
+        "imageRef": "https://res.cloudinary.com/djhidgxfo/image/upload/v1750696394/images/fzftrjb8rhuotplvx8it.jpg",
+        "reason": "External image URL not downloaded automatically without local authorized asset file"
+      },
+      {
+        "entity": "products",
+        "id": 1018,
+        "imageRef": "https://res.cloudinary.com/djhidgxfo/image/upload/v1750696414/images/uokwmf7pdkzqsrqlbshy.jpg",
+        "reason": "External image URL not downloaded automatically without local authorized asset file"
+      },
+      {
+        "entity": "products",
+        "id": 1019,
+        "imageRef": "https://res.cloudinary.com/djhidgxfo/image/upload/v1750696436/images/bwmvpypb7gdlpme0xls3.jpg",
+        "reason": "External image URL not downloaded automatically without local authorized asset file"
+      },
+      {
+        "entity": "products",
+        "id": 1020,
+        "imageRef": "https://res.cloudinary.com/djhidgxfo/image/upload/v1750696460/images/azq9fomwmmifpn2jdiah.jpg",
+        "reason": "External image URL not downloaded automatically without local authorized asset file"
+      },
+      {
+        "entity": "products",
+        "id": 1021,
+        "imageRef": "https://res.cloudinary.com/djhidgxfo/image/upload/v1750696740/images/mv3wlo5zx8mzizkwdg4p.jpg",
+        "reason": "External image URL not downloaded automatically without local authorized asset file"
+      },
+      {
+        "entity": "products",
+        "id": 1022,
+        "imageRef": "https://res.cloudinary.com/djhidgxfo/image/upload/v1750696757/images/f1mhhv6yxoqvgwoiymtf.jpg",
+        "reason": "External image URL not downloaded automatically without local authorized asset file"
+      },
+      {
+        "entity": "products",
+        "id": 1023,
+        "imageRef": "https://res.cloudinary.com/djhidgxfo/image/upload/v1750696782/images/jbdnjevnusn4wbkxqufw.jpg",
+        "reason": "External image URL not downloaded automatically without local authorized asset file"
+      },
+      {
+        "entity": "products",
+        "id": 1024,
+        "imageRef": "https://res.cloudinary.com/djhidgxfo/image/upload/v1750696805/images/kze4ldnpjdfdmrwp0cag.jpg",
+        "reason": "External image URL not downloaded automatically without local authorized asset file"
+      },
+      {
+        "entity": "products",
+        "id": 1025,
+        "imageRef": "https://res.cloudinary.com/djhidgxfo/image/upload/v1750696828/images/zxfiabtmavrzgf9hqggj.jpg",
+        "reason": "External image URL not downloaded automatically without local authorized asset file"
+      },
+      {
+        "entity": "products",
+        "id": 1026,
+        "imageRef": "https://res.cloudinary.com/djhidgxfo/image/upload/v1750696886/images/ixopvbrymzynfqy0u9nb.jpg",
+        "reason": "External image URL not downloaded automatically without local authorized asset file"
+      },
+      {
+        "entity": "products",
+        "id": 1027,
+        "imageRef": "https://res.cloudinary.com/djhidgxfo/image/upload/v1750696919/images/ydnsr1f8m7t428iq5ffj.jpg",
+        "reason": "External image URL not downloaded automatically without local authorized asset file"
+      },
+      {
+        "entity": "products",
+        "id": 1028,
+        "imageRef": "https://res.cloudinary.com/djhidgxfo/image/upload/v1750696937/images/xpsjgqh874nlkzfq25io.jpg",
+        "reason": "External image URL not downloaded automatically without local authorized asset file"
+      },
+      {
+        "entity": "products",
+        "id": 1029,
+        "imageRef": "https://res.cloudinary.com/djhidgxfo/image/upload/v1750696952/images/wl82jpzji870ys4czppm.jpg",
+        "reason": "External image URL not downloaded automatically without local authorized asset file"
+      },
+      {
+        "entity": "products",
+        "id": 1030,
+        "imageRef": "https://res.cloudinary.com/djhidgxfo/image/upload/v1750696968/images/et9wammvikgr8mekknti.jpg",
+        "reason": "External image URL not downloaded automatically without local authorized asset file"
+      },
+      {
+        "entity": "products",
+        "id": 1031,
+        "imageRef": "https://res.cloudinary.com/djhidgxfo/image/upload/v1750697013/images/enimozs2eappkktdwbli.jpg",
+        "reason": "External image URL not downloaded automatically without local authorized asset file"
+      },
+      {
+        "entity": "products",
+        "id": 1032,
+        "imageRef": "https://res.cloudinary.com/djhidgxfo/image/upload/v1750697038/images/ucqs6pwqtv7qldhd0oej.jpg",
+        "reason": "External image URL not downloaded automatically without local authorized asset file"
+      },
+      {
+        "entity": "products",
+        "id": 1033,
+        "imageRef": "https://res.cloudinary.com/djhidgxfo/image/upload/v1750697058/images/gatzafahzxudixh2l1xt.jpg",
+        "reason": "External image URL not downloaded automatically without local authorized asset file"
+      },
+      {
+        "entity": "products",
+        "id": 1034,
+        "imageRef": "https://res.cloudinary.com/djhidgxfo/image/upload/v1750697077/images/gxhmx4rpu5kbojre67pl.jpg",
+        "reason": "External image URL not downloaded automatically without local authorized asset file"
+      },
+      {
+        "entity": "products",
+        "id": 1035,
+        "imageRef": "https://res.cloudinary.com/djhidgxfo/image/upload/v1750697094/images/xrnvihflxxaxwfobujet.jpg",
+        "reason": "External image URL not downloaded automatically without local authorized asset file"
+      },
+      {
+        "entity": "products",
+        "id": 1036,
+        "imageRef": "https://res.cloudinary.com/djhidgxfo/image/upload/v1750697114/images/fxzuputxu0hnojxnlmru.jpg",
+        "reason": "External image URL not downloaded automatically without local authorized asset file"
+      },
+      {
+        "entity": "products",
+        "id": 1037,
+        "imageRef": "https://res.cloudinary.com/djhidgxfo/image/upload/v1750697132/images/ahuqvuncdqvatzwsmlaj.jpg",
+        "reason": "External image URL not downloaded automatically without local authorized asset file"
+      },
+      {
+        "entity": "products",
+        "id": 1038,
+        "imageRef": "https://res.cloudinary.com/djhidgxfo/image/upload/v1750697160/images/rlafhoxgmksidj6b97ms.jpg",
+        "reason": "External image URL not downloaded automatically without local authorized asset file"
+      },
+      {
+        "entity": "products",
+        "id": 1039,
+        "imageRef": "https://res.cloudinary.com/djhidgxfo/image/upload/v1750697179/images/txyo63u8mb0tvd0jolyu.jpg",
+        "reason": "External image URL not downloaded automatically without local authorized asset file"
+      },
+      {
+        "entity": "products",
+        "id": 1040,
+        "imageRef": "https://res.cloudinary.com/djhidgxfo/image/upload/v1750697195/images/oagufp7izv6qbxthssfj.jpg",
+        "reason": "External image URL not downloaded automatically without local authorized asset file"
+      },
+      {
+        "entity": "products",
+        "id": 1041,
+        "imageRef": "https://res.cloudinary.com/djhidgxfo/image/upload/v1750697252/images/avsvhxoybtbu8uof219v.jpg",
+        "reason": "External image URL not downloaded automatically without local authorized asset file"
+      },
+      {
+        "entity": "products",
+        "id": 1042,
+        "imageRef": "https://res.cloudinary.com/djhidgxfo/image/upload/v1750697266/images/qiwe9u8nkzwfsppyw16z.jpg",
+        "reason": "External image URL not downloaded automatically without local authorized asset file"
+      },
+      {
+        "entity": "products",
+        "id": 1043,
+        "imageRef": "https://res.cloudinary.com/djhidgxfo/image/upload/v1750697290/images/mpveowsbxymgzhekylox.jpg",
+        "reason": "External image URL not downloaded automatically without local authorized asset file"
+      },
+      {
+        "entity": "products",
+        "id": 1044,
+        "imageRef": "https://res.cloudinary.com/djhidgxfo/image/upload/v1750697306/images/km9ja5w3wvulw9spiwfi.jpg",
+        "reason": "External image URL not downloaded automatically without local authorized asset file"
+      },
+      {
+        "entity": "products",
+        "id": 1045,
+        "imageRef": "https://res.cloudinary.com/djhidgxfo/image/upload/v1750697326/images/ipgz2cijjldxmfrf00fx.jpg",
+        "reason": "External image URL not downloaded automatically without local authorized asset file"
+      },
+      {
+        "entity": "products",
+        "id": 1046,
+        "imageRef": "https://res.cloudinary.com/djhidgxfo/image/upload/v1750697342/images/wuq3ngrrpjo693kzyg2x.jpg",
+        "reason": "External image URL not downloaded automatically without local authorized asset file"
+      },
+      {
+        "entity": "products",
+        "id": 1047,
+        "imageRef": "https://res.cloudinary.com/djhidgxfo/image/upload/v1750697360/images/ailz7d7cs5rogizo5t2w.jpg",
+        "reason": "External image URL not downloaded automatically without local authorized asset file"
+      },
+      {
+        "entity": "products",
+        "id": 1048,
+        "imageRef": "https://res.cloudinary.com/djhidgxfo/image/upload/v1750697384/images/xi2ayps3pw0mybqq1rjr.jpg",
+        "reason": "External image URL not downloaded automatically without local authorized asset file"
+      },
+      {
+        "entity": "products",
+        "id": 1049,
+        "imageRef": "https://res.cloudinary.com/djhidgxfo/image/upload/v1750697417/images/t47kau5qcctupqivbccc.jpg",
+        "reason": "External image URL not downloaded automatically without local authorized asset file"
+      },
+      {
+        "entity": "products",
+        "id": 1050,
+        "imageRef": "https://res.cloudinary.com/djhidgxfo/image/upload/v1750697434/images/fjw6sxpez4cbjalbystz.jpg",
+        "reason": "External image URL not downloaded automatically without local authorized asset file"
+      },
+      {
+        "entity": "products",
+        "id": 1051,
+        "imageRef": "https://res.cloudinary.com/djhidgxfo/image/upload/v1750697455/images/zk7eqjztmcvuzr9i4hye.jpg",
+        "reason": "External image URL not downloaded automatically without local authorized asset file"
+      },
+      {
+        "entity": "products",
+        "id": 1052,
+        "imageRef": "https://res.cloudinary.com/djhidgxfo/image/upload/v1750697472/images/xuesspjlbzobtatsjaer.jpg",
+        "reason": "External image URL not downloaded automatically without local authorized asset file"
+      },
+      {
+        "entity": "products",
+        "id": 1053,
+        "imageRef": "https://res.cloudinary.com/djhidgxfo/image/upload/v1750697498/images/haxtfbutp6rdtdevwwi5.jpg",
+        "reason": "External image URL not downloaded automatically without local authorized asset file"
+      },
+      {
+        "entity": "products",
+        "id": 1054,
+        "imageRef": "https://res.cloudinary.com/djhidgxfo/image/upload/v1750697522/images/bcobsbsfg3rhg1mvjazg.jpg",
+        "reason": "External image URL not downloaded automatically without local authorized asset file"
+      },
+      {
+        "entity": "products",
+        "id": 1055,
+        "imageRef": "https://res.cloudinary.com/djhidgxfo/image/upload/v1750697537/images/fgvycyg53oobnplkabcs.jpg",
+        "reason": "External image URL not downloaded automatically without local authorized asset file"
+      },
+      {
+        "entity": "products",
+        "id": 1056,
+        "imageRef": "https://res.cloudinary.com/djhidgxfo/image/upload/v1750697552/images/npvartxkp1obijxg9lgy.jpg",
+        "reason": "External image URL not downloaded automatically without local authorized asset file"
+      },
+      {
+        "entity": "products",
+        "id": 1057,
+        "imageRef": "https://res.cloudinary.com/djhidgxfo/image/upload/v1750697570/images/ijj5si3glqfrgwndxyxn.jpg",
+        "reason": "External image URL not downloaded automatically without local authorized asset file"
+      },
+      {
+        "entity": "products",
+        "id": 1058,
+        "imageRef": "https://res.cloudinary.com/djhidgxfo/image/upload/v1750697588/images/dwyaedxbfut02xrkzboo.jpg",
+        "reason": "External image URL not downloaded automatically without local authorized asset file"
+      },
+      {
+        "entity": "products",
+        "id": 1059,
+        "imageRef": "https://res.cloudinary.com/djhidgxfo/image/upload/v1750697609/images/umi5glo0dclm9xikguro.jpg",
+        "reason": "External image URL not downloaded automatically without local authorized asset file"
+      },
+      {
+        "entity": "products",
+        "id": 1060,
+        "imageRef": "https://res.cloudinary.com/djhidgxfo/image/upload/v1750697628/images/uejavviy3yv6er57gwja.jpg",
+        "reason": "External image URL not downloaded automatically without local authorized asset file"
+      },
+      {
+        "entity": "products",
+        "id": 1061,
+        "imageRef": "https://res.cloudinary.com/djhidgxfo/image/upload/v1750697651/images/vprrk5k2eouhyarjk7ek.jpg",
+        "reason": "External image URL not downloaded automatically without local authorized asset file"
+      },
+      {
+        "entity": "products",
+        "id": 1062,
+        "imageRef": "https://res.cloudinary.com/djhidgxfo/image/upload/v1750697671/images/vvqahmfis7fgbvqi98an.jpg",
+        "reason": "External image URL not downloaded automatically without local authorized asset file"
+      },
+      {
+        "entity": "products",
+        "id": 1063,
+        "imageRef": "https://res.cloudinary.com/djhidgxfo/image/upload/v1750697688/images/k7u5wghn0vsch8infkk0.jpg",
+        "reason": "External image URL not downloaded automatically without local authorized asset file"
+      },
+      {
+        "entity": "products",
+        "id": 1064,
+        "imageRef": "https://res.cloudinary.com/djhidgxfo/image/upload/v1750697712/images/be1kkwwapz80x8xv0c7b.jpg",
+        "reason": "External image URL not downloaded automatically without local authorized asset file"
+      },
+      {
+        "entity": "products",
+        "id": 1065,
+        "imageRef": "https://res.cloudinary.com/djhidgxfo/image/upload/v1750697765/images/qaapvykqslob810vrqei.jpg",
+        "reason": "External image URL not downloaded automatically without local authorized asset file"
+      },
+      {
+        "entity": "products",
+        "id": 1066,
+        "imageRef": "https://res.cloudinary.com/djhidgxfo/image/upload/v1750697786/images/wbduixjghyyhtnxxajub.jpg",
+        "reason": "External image URL not downloaded automatically without local authorized asset file"
+      },
+      {
+        "entity": "products",
+        "id": 1067,
+        "imageRef": "https://res.cloudinary.com/djhidgxfo/image/upload/v1750697802/images/qunlfsdifqglfk1favxz.jpg",
+        "reason": "External image URL not downloaded automatically without local authorized asset file"
+      },
+      {
+        "entity": "products",
+        "id": 1068,
+        "imageRef": "https://res.cloudinary.com/djhidgxfo/image/upload/v1750697824/images/ilabewwj79o30hflvqv4.jpg",
+        "reason": "External image URL not downloaded automatically without local authorized asset file"
+      },
+      {
+        "entity": "products",
+        "id": 1069,
+        "imageRef": "https://res.cloudinary.com/djhidgxfo/image/upload/v1750697841/images/e769gtb3whekgm6fb744.jpg",
+        "reason": "External image URL not downloaded automatically without local authorized asset file"
+      },
+      {
+        "entity": "products",
+        "id": 1070,
+        "imageRef": "https://res.cloudinary.com/djhidgxfo/image/upload/v1750697859/images/s0xxyzq6dcyccrmdjyji.jpg",
+        "reason": "External image URL not downloaded automatically without local authorized asset file"
+      },
+      {
+        "entity": "products",
+        "id": 1071,
+        "imageRef": "https://res.cloudinary.com/djhidgxfo/image/upload/v1750697878/images/cgspqacrdlsr8xvymboe.jpg",
+        "reason": "External image URL not downloaded automatically without local authorized asset file"
+      },
+      {
+        "entity": "products",
+        "id": 1072,
+        "imageRef": "https://res.cloudinary.com/djhidgxfo/image/upload/v1750697890/images/rmwcpjkijfds7t2epofc.jpg",
+        "reason": "External image URL not downloaded automatically without local authorized asset file"
+      },
+      {
+        "entity": "products",
+        "id": 1073,
+        "imageRef": "https://res.cloudinary.com/djhidgxfo/image/upload/v1750697906/images/sc9eaaemosnwvfcoame3.jpg",
+        "reason": "External image URL not downloaded automatically without local authorized asset file"
+      },
+      {
+        "entity": "products",
+        "id": 1074,
+        "imageRef": "https://res.cloudinary.com/djhidgxfo/image/upload/v1750697925/images/abdjmhr7muqnljo8ztq7.jpg",
+        "reason": "External image URL not downloaded automatically without local authorized asset file"
+      },
+      {
+        "entity": "products",
+        "id": 1075,
+        "imageRef": "https://res.cloudinary.com/djhidgxfo/image/upload/v1750697943/images/sdxbxvyjrqv4rsv1g9ki.jpg",
+        "reason": "External image URL not downloaded automatically without local authorized asset file"
+      },
+      {
+        "entity": "products",
+        "id": 1076,
+        "imageRef": "https://res.cloudinary.com/djhidgxfo/image/upload/v1750697964/images/mfsb4sslnkioym746rb7.jpg",
+        "reason": "External image URL not downloaded automatically without local authorized asset file"
+      },
+      {
+        "entity": "products",
+        "id": 1077,
+        "imageRef": "https://res.cloudinary.com/djhidgxfo/image/upload/v1750698014/images/zou2i9yj4n0bmogftbrj.gif",
+        "reason": "External image URL not downloaded automatically without local authorized asset file"
+      }
+    ]
+  }
+}

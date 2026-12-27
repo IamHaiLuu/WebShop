@@ -1,0 +1,27 @@
+# ==============================================================================
+# Cloudflare Tunnel — Reference Configuration (Optional Self-Hosted Ingress)
+# ==============================================================================
+# LƯU Ý BẢO MẬT:
+# 1. File này CHỈ là mẫu cấu hình tham chiếu. KHÔNG hardcode Tunnel Token hoặc
+#    credentials thật vào repository.
+# 2. Khi chạy với `docker compose --profile tunnel up -d`, container
+#    `webshop-cloudflared` nằm độc lập trong mạng `edge-network` và CHỈ được
+#    phép chuyển tiếp HTTP traffic vào `http://webshop-nginx:80`.
+# 3. TUYỆT ĐỐI KHÔNG cấu hình ingress trỏ trực tiếp tới:
+#    - webshop-postgres:5432
+#    - webshop-redis:6379
+#    - webshop-garage:3900 / 3903
+#    - webshop-backend:4000
+#    - Docker Socket
+# ==============================================================================
+
+ingress:
+  # Toàn bộ lưu lượng HTTP từ domain công khai đi qua Nginx Reverse Proxy nội bộ
+  - hostname: shop.example.com
+    service: http://webshop-nginx:80
+    originRequest:
+      connectTimeout: 10s
+      noTLSVerify: false
+
+  # Quy tắc bắt buộc cuối cùng từ chối mọi hostname chưa khai báo
+  - service: http_status:404

@@ -1,0 +1,30 @@
+# ==============================================================================
+# Garage Object Storage v1.0.1 — Single-Node Self-Hosted Configuration
+# ==============================================================================
+# LƯU Ý QUAN TRỌNG:
+# 1. File này KHÔNG chứa bất kỳ secret nào. Garage tự động đọc:
+#    - GARAGE_RPC_SECRET từ biến môi trường (.env)
+#    - GARAGE_ADMIN_TOKEN từ biến môi trường (.env)
+# 2. Mô hình Single Node (replication_factor = 1) lưu dữ liệu ra Persistent
+#    Volumes bên ngoài container, nhưng KHÔNG có khả năng dự phòng phần cứng
+#    khi ổ đĩa vật lý hỏng — bắt buộc sử dụng script backup định kỳ sang ổ đĩa
+#    khác hoặc NAS.
+# ==============================================================================
+
+metadata_dir = "/var/lib/garage/meta"
+data_dir = "/var/lib/garage/data"
+db_engine = "sqlite"
+
+replication_factor = 1
+consistency_mode = "consistent"
+
+rpc_bind_addr = "[::]:3901"
+rpc_public_addr = "127.0.0.1:3901"
+
+[s3_api]
+s3_region = "garage"
+api_bind_addr = "[::]:3900"
+root_domain = ".s3.garage.local"
+
+[admin]
+api_bind_addr = "[::]:3903"

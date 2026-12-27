@@ -1,0 +1,23 @@
+# Dependencies & build outputs
+node_modules
+**/node_modules
+**/.next
+**/dist
+**/coverage
+**/playwright-report
+**/test-results
+
+# Git & local secrets (NEVER include real secrets in Docker build context)
+.git
+.gitignore
+.env
+.env.*
+!.env.example
+infrastructure/garage/garage.dev.toml
+infrastructure/garage/garage.prod.toml
+
+# Local backups, logs & temporary artifacts
+backups
+logs
+**/*.log
+docs/migration-reports

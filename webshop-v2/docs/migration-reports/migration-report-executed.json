@@ -1,0 +1,105 @@
+{
+  "startedAt": "2026-12-27T06:59:12.678Z",
+  "completedAt": "2026-12-27T06:59:21.381Z",
+  "dryRun": false,
+  "source": "database.sql",
+  "tables": {
+    "roles": {
+      "sourceCount": 3,
+      "migratedCount": 3,
+      "skippedCount": 0,
+      "errorCount": 0
+    },
+    "categories": {
+      "sourceCount": 8,
+      "migratedCount": 8,
+      "skippedCount": 0,
+      "errorCount": 0
+    },
+    "users": {
+      "sourceCount": 23,
+      "migratedCount": 23,
+      "skippedCount": 0,
+      "errorCount": 0
+    },
+    "user_roles": {
+      "sourceCount": 24,
+      "migratedCount": 24,
+      "skippedCount": 0,
+      "errorCount": 0
+    },
+    "products": {
+      "sourceCount": 77,
+      "migratedCount": 77,
+      "skippedCount": 0,
+      "errorCount": 0
+    },
+    "orders": {
+      "sourceCount": 0,
+      "migratedCount": 0,
+      "skippedCount": 0,
+      "errorCount": 0
+    },
+    "order_items": {
+      "sourceCount": 0,
+      "migratedCount": 0,
+      "skippedCount": 0,
+      "errorCount": 0
+    },
+    "cart_items": {
+      "sourceCount": 0,
+      "migratedCount": 0,
+      "skippedCount": 0,
+      "errorCount": 0
+    },
+    "wishlist_items": {
+      "sourceCount": 0,
+      "migratedCount": 0,
+      "skippedCount": 0,
+      "errorCount": 0
+    }
+  },
+  "idMappings": {
+    "roles": {
+      "DIRE": "ADMIN",
+      "STAF": "STAFF",
+      "CUST": "CUSTOMER"
+    },
+    "usersCount": 23,
+    "productsCount": 77,
+    "ordersCount": 0,
+    "migratedImagesToGarageCount": 77
+  },
+  "errors": [],
+  "manualReview": {
+    "accountsRequiringPasswordReset": [
+      "anatr",
+      "anton",
+      "arout",
+      "bergs",
+      "blaus",
+      "blonp",
+      "bottm",
+      "bsbev",
+      "cactu",
+      "centc",
+      "chops",
+      "commi",
+      "consh",
+      "dracd",
+      "dumon",
+      "eastc",
+      "ernsh",
+      "famia",
+      "fissa",
+      "folig"
+    ],
+    "usersWithoutExplicitRolesAssignedDefaultCustomer": [
+      "famia",
+      "fissa",
+      "folig"
+    ],
+    "duplicateEmailsResolved": [],
+    "unmigratedExternalImages": []
+  }
+}

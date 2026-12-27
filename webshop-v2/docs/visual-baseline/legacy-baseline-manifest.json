@@ -1,0 +1,400 @@
+{
+  "capturedAt": "2026-12-27T05:37:21.769Z",
+  "baseUrl": "http://127.0.0.1:18080",
+  "viewports": [
+    {
+      "name": "desktop",
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "name": "tablet",
+      "width": 768,
+      "height": 1024
+    },
+    {
+      "name": "mobile",
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "computedTokens": {
+    "storefront": {
+      "bodyFontFamily": "Poppins, sans-serif",
+      "bodyColor": "rgb(138, 138, 138)",
+      "headerBg": "rgb(255, 255, 255)",
+      "headerHeight": 101,
+      "footerBg": "rgb(246, 247, 248)",
+      "priceColor": "rgb(247, 107, 106)"
+    },
+    "admin": {
+      "bodyFontFamily": "\"Be Vietnam Pro\", sans-serif",
+      "bodyBg": "rgb(245, 245, 245)",
+      "sidebarWidth": 240,
+      "sidebarBg": "rgb(255, 255, 255)",
+      "topbarHeight": 70
+    }
+  },
+  "screens": [
+    {
+      "viewport": "desktop",
+      "slug": "01-home",
+      "url": "/",
+      "file": "C:\\Users\\Admin\\.gemini\\antigravity\\brain\\f53e8238-4fdf-4676-b9f2-f85a4ef6ea84\\visual-baseline\\legacy\\desktop\\01-home.png"
+    },
+    {
+      "viewport": "desktop",
+      "slug": "02-category",
+      "url": "/index?cid=1000",
+      "file": "C:\\Users\\Admin\\.gemini\\antigravity\\brain\\f53e8238-4fdf-4676-b9f2-f85a4ef6ea84\\visual-baseline\\legacy\\desktop\\02-category.png"
+    },
+    {
+      "viewport": "desktop",
+      "slug": "03-search",
+      "url": "/search?keyword=Syrup",
+      "file": "C:\\Users\\Admin\\.gemini\\antigravity\\brain\\f53e8238-4fdf-4676-b9f2-f85a4ef6ea84\\visual-baseline\\legacy\\desktop\\03-search.png"
+    },
+    {
+      "viewport": "desktop",
+      "slug": "04-product-detail",
+      "url": "/product/detail/1001",
+      "file": "C:\\Users\\Admin\\.gemini\\antigravity\\brain\\f53e8238-4fdf-4676-b9f2-f85a4ef6ea84\\visual-baseline\\legacy\\desktop\\04-product-detail.png"
+    },
+    {
+      "viewport": "desktop",
+      "slug": "05-about",
+      "url": "/about",
+      "file": "C:\\Users\\Admin\\.gemini\\antigravity\\brain\\f53e8238-4fdf-4676-b9f2-f85a4ef6ea84\\visual-baseline\\legacy\\desktop\\05-about.png"
+    },
+    {
+      "viewport": "desktop",
+      "slug": "06-contact",
+      "url": "/contact",
+      "file": "C:\\Users\\Admin\\.gemini\\antigravity\\brain\\f53e8238-4fdf-4676-b9f2-f85a4ef6ea84\\visual-baseline\\legacy\\desktop\\06-contact.png"
+    },
+    {
+      "viewport": "desktop",
+      "slug": "07-login",
+      "url": "/auth/login/form",
+      "file": "C:\\Users\\Admin\\.gemini\\antigravity\\brain\\f53e8238-4fdf-4676-b9f2-f85a4ef6ea84\\visual-baseline\\legacy\\desktop\\07-login.png"
+    },
+    {
+      "viewport": "desktop",
+      "slug": "08-register",
+      "url": "/auth/register",
+      "file": "C:\\Users\\Admin\\.gemini\\antigravity\\brain\\f53e8238-4fdf-4676-b9f2-f85a4ef6ea84\\visual-baseline\\legacy\\desktop\\08-register.png"
+    },
+    {
+      "viewport": "desktop",
+      "slug": "09-forgot-password",
+      "url": "/auth/forgot-password",
+      "file": "C:\\Users\\Admin\\.gemini\\antigravity\\brain\\f53e8238-4fdf-4676-b9f2-f85a4ef6ea84\\visual-baseline\\legacy\\desktop\\09-forgot-password.png"
+    },
+    {
+      "viewport": "desktop",
+      "slug": "10-change-password",
+      "url": "/auth/change-password",
+      "file": "C:\\Users\\Admin\\.gemini\\antigravity\\brain\\f53e8238-4fdf-4676-b9f2-f85a4ef6ea84\\visual-baseline\\legacy\\desktop\\10-change-password.png"
+    },
+    {
+      "viewport": "desktop",
+      "slug": "11-cart",
+      "url": "/cart/view",
+      "file": "C:\\Users\\Admin\\.gemini\\antigravity\\brain\\f53e8238-4fdf-4676-b9f2-f85a4ef6ea84\\visual-baseline\\legacy\\desktop\\11-cart.png"
+    },
+    {
+      "viewport": "desktop",
+      "slug": "12-checkout",
+      "url": "/cart/checkout",
+      "file": "C:\\Users\\Admin\\.gemini\\antigravity\\brain\\f53e8238-4fdf-4676-b9f2-f85a4ef6ea84\\visual-baseline\\legacy\\desktop\\12-checkout.png"
+    },
+    {
+      "viewport": "desktop",
+      "slug": "13-favorites",
+      "url": "/favorites",
+      "file": "C:\\Users\\Admin\\.gemini\\antigravity\\brain\\f53e8238-4fdf-4676-b9f2-f85a4ef6ea84\\visual-baseline\\legacy\\desktop\\13-favorites.png"
+    },
+    {
+      "viewport": "desktop",
+      "slug": "14-order-list",
+      "url": "/order/list",
+      "file": "C:\\Users\\Admin\\.gemini\\antigravity\\brain\\f53e8238-4fdf-4676-b9f2-f85a4ef6ea84\\visual-baseline\\legacy\\desktop\\14-order-list.png"
+    },
+    {
+      "viewport": "desktop",
+      "slug": "15-order-detail",
+      "url": "/order/detail/1",
+      "file": "C:\\Users\\Admin\\.gemini\\antigravity\\brain\\f53e8238-4fdf-4676-b9f2-f85a4ef6ea84\\visual-baseline\\legacy\\desktop\\15-order-detail.png"
+    },
+    {
+      "viewport": "desktop",
+      "slug": "16-admin-dashboard",
+      "url": "/admin/index.html#!/dashboard",
+      "file": "C:\\Users\\Admin\\.gemini\\antigravity\\brain\\f53e8238-4fdf-4676-b9f2-f85a4ef6ea84\\visual-baseline\\legacy\\desktop\\16-admin-dashboard.png"
+    },
+    {
+      "viewport": "desktop",
+      "slug": "17-admin-products",
+      "url": "/admin/index.html#!/product",
+      "file": "C:\\Users\\Admin\\.gemini\\antigravity\\brain\\f53e8238-4fdf-4676-b9f2-f85a4ef6ea84\\visual-baseline\\legacy\\desktop\\17-admin-products.png"
+    },
+    {
+      "viewport": "desktop",
+      "slug": "18-admin-categories",
+      "url": "/admin/index.html#!/category",
+      "file": "C:\\Users\\Admin\\.gemini\\antigravity\\brain\\f53e8238-4fdf-4676-b9f2-f85a4ef6ea84\\visual-baseline\\legacy\\desktop\\18-admin-categories.png"
+    },
+    {
+      "viewport": "desktop",
+      "slug": "19-admin-customers",
+      "url": "/admin/index.html#!/customer",
+      "file": "C:\\Users\\Admin\\.gemini\\antigravity\\brain\\f53e8238-4fdf-4676-b9f2-f85a4ef6ea84\\visual-baseline\\legacy\\desktop\\19-admin-customers.png"
+    },
+    {
+      "viewport": "desktop",
+      "slug": "20-admin-authorities",
+      "url": "/admin/index.html#!/authorize",
+      "file": "C:\\Users\\Admin\\.gemini\\antigravity\\brain\\f53e8238-4fdf-4676-b9f2-f85a4ef6ea84\\visual-baseline\\legacy\\desktop\\20-admin-authorities.png"
+    },
+    {
+      "viewport": "tablet",
+      "slug": "01-home",
+      "url": "/",
+      "file": "C:\\Users\\Admin\\.gemini\\antigravity\\brain\\f53e8238-4fdf-4676-b9f2-f85a4ef6ea84\\visual-baseline\\legacy\\tablet\\01-home.png"
+    },
+    {
+      "viewport": "tablet",
+      "slug": "02-category",
+      "url": "/index?cid=1000",
+      "file": "C:\\Users\\Admin\\.gemini\\antigravity\\brain\\f53e8238-4fdf-4676-b9f2-f85a4ef6ea84\\visual-baseline\\legacy\\tablet\\02-category.png"
+    },
+    {
+      "viewport": "tablet",
+      "slug": "03-search",
+      "url": "/search?keyword=Syrup",
+      "file": "C:\\Users\\Admin\\.gemini\\antigravity\\brain\\f53e8238-4fdf-4676-b9f2-f85a4ef6ea84\\visual-baseline\\legacy\\tablet\\03-search.png"
+    },
+    {
+      "viewport": "tablet",
+      "slug": "04-product-detail",
+      "url": "/product/detail/1001",
+      "file": "C:\\Users\\Admin\\.gemini\\antigravity\\brain\\f53e8238-4fdf-4676-b9f2-f85a4ef6ea84\\visual-baseline\\legacy\\tablet\\04-product-detail.png"
+    },
+    {
+      "viewport": "tablet",
+      "slug": "05-about",
+      "url": "/about",
+      "file": "C:\\Users\\Admin\\.gemini\\antigravity\\brain\\f53e8238-4fdf-4676-b9f2-f85a4ef6ea84\\visual-baseline\\legacy\\tablet\\05-about.png"
+    },
+    {
+      "viewport": "tablet",
+      "slug": "06-contact",
+      "url": "/contact",
+      "file": "C:\\Users\\Admin\\.gemini\\antigravity\\brain\\f53e8238-4fdf-4676-b9f2-f85a4ef6ea84\\visual-baseline\\legacy\\tablet\\06-contact.png"
+    },
+    {
+      "viewport": "tablet",
+      "slug": "07-login",
+      "url": "/auth/login/form",
+      "file": "C:\\Users\\Admin\\.gemini\\antigravity\\brain\\f53e8238-4fdf-4676-b9f2-f85a4ef6ea84\\visual-baseline\\legacy\\tablet\\07-login.png"
+    },
+    {
+      "viewport": "tablet",
+      "slug": "08-register",
+      "url": "/auth/register",
+      "file": "C:\\Users\\Admin\\.gemini\\antigravity\\brain\\f53e8238-4fdf-4676-b9f2-f85a4ef6ea84\\visual-baseline\\legacy\\tablet\\08-register.png"
+    },
+    {
+      "viewport": "tablet",
+      "slug": "09-forgot-password",
+      "url": "/auth/forgot-password",
+      "file": "C:\\Users\\Admin\\.gemini\\antigravity\\brain\\f53e8238-4fdf-4676-b9f2-f85a4ef6ea84\\visual-baseline\\legacy\\tablet\\09-forgot-password.png"
+    },
+    {
+      "viewport": "tablet",
+      "slug": "10-change-password",
+      "url": "/auth/change-password",
+      "file": "C:\\Users\\Admin\\.gemini\\antigravity\\brain\\f53e8238-4fdf-4676-b9f2-f85a4ef6ea84\\visual-baseline\\legacy\\tablet\\10-change-password.png"
+    },
+    {
+      "viewport": "tablet",
+      "slug": "11-cart",
+      "url": "/cart/view",
+      "file": "C:\\Users\\Admin\\.gemini\\antigravity\\brain\\f53e8238-4fdf-4676-b9f2-f85a4ef6ea84\\visual-baseline\\legacy\\tablet\\11-cart.png"
+    },
+    {
+      "viewport": "tablet",
+      "slug": "12-checkout",
+      "url": "/cart/checkout",
+      "file": "C:\\Users\\Admin\\.gemini\\antigravity\\brain\\f53e8238-4fdf-4676-b9f2-f85a4ef6ea84\\visual-baseline\\legacy\\tablet\\12-checkout.png"
+    },
+    {
+      "viewport": "tablet",
+      "slug": "13-favorites",
+      "url": "/favorites",
+      "file": "C:\\Users\\Admin\\.gemini\\antigravity\\brain\\f53e8238-4fdf-4676-b9f2-f85a4ef6ea84\\visual-baseline\\legacy\\tablet\\13-favorites.png"
+    },
+    {
+      "viewport": "tablet",
+      "slug": "14-order-list",
+      "url": "/order/list",
+      "file": "C:\\Users\\Admin\\.gemini\\antigravity\\brain\\f53e8238-4fdf-4676-b9f2-f85a4ef6ea84\\visual-baseline\\legacy\\tablet\\14-order-list.png"
+    },
+    {
+      "viewport": "tablet",
+      "slug": "15-order-detail",
+      "url": "/order/detail/1",
+      "file": "C:\\Users\\Admin\\.gemini\\antigravity\\brain\\f53e8238-4fdf-4676-b9f2-f85a4ef6ea84\\visual-baseline\\legacy\\tablet\\15-order-detail.png"
+    },
+    {
+      "viewport": "tablet",
+      "slug": "16-admin-dashboard",
+      "url": "/admin/index.html#!/dashboard",
+      "file": "C:\\Users\\Admin\\.gemini\\antigravity\\brain\\f53e8238-4fdf-4676-b9f2-f85a4ef6ea84\\visual-baseline\\legacy\\tablet\\16-admin-dashboard.png"
+    },
+    {
+      "viewport": "tablet",
+      "slug": "17-admin-products",
+      "url": "/admin/index.html#!/product",
+      "file": "C:\\Users\\Admin\\.gemini\\antigravity\\brain\\f53e8238-4fdf-4676-b9f2-f85a4ef6ea84\\visual-baseline\\legacy\\tablet\\17-admin-products.png"
+    },
+    {
+      "viewport": "tablet",
+      "slug": "18-admin-categories",
+      "url": "/admin/index.html#!/category",
+      "file": "C:\\Users\\Admin\\.gemini\\antigravity\\brain\\f53e8238-4fdf-4676-b9f2-f85a4ef6ea84\\visual-baseline\\legacy\\tablet\\18-admin-categories.png"
+    },
+    {
+      "viewport": "tablet",
+      "slug": "19-admin-customers",
+      "url": "/admin/index.html#!/customer",
+      "file": "C:\\Users\\Admin\\.gemini\\antigravity\\brain\\f53e8238-4fdf-4676-b9f2-f85a4ef6ea84\\visual-baseline\\legacy\\tablet\\19-admin-customers.png"
+    },
+    {
+      "viewport": "tablet",
+      "slug": "20-admin-authorities",
+      "url": "/admin/index.html#!/authorize",
+      "file": "C:\\Users\\Admin\\.gemini\\antigravity\\brain\\f53e8238-4fdf-4676-b9f2-f85a4ef6ea84\\visual-baseline\\legacy\\tablet\\20-admin-authorities.png"
+    },
+    {
+      "viewport": "mobile",
+      "slug": "01-home",
+      "url": "/",
+      "file": "C:\\Users\\Admin\\.gemini\\antigravity\\brain\\f53e8238-4fdf-4676-b9f2-f85a4ef6ea84\\visual-baseline\\legacy\\mobile\\01-home.png"
+    },
+    {
+      "viewport": "mobile",
+      "slug": "02-category",
+      "url": "/index?cid=1000",
+      "file": "C:\\Users\\Admin\\.gemini\\antigravity\\brain\\f53e8238-4fdf-4676-b9f2-f85a4ef6ea84\\visual-baseline\\legacy\\mobile\\02-category.png"
+    },
+    {
+      "viewport": "mobile",
+      "slug": "03-search",
+      "url": "/search?keyword=Syrup",
+      "file": "C:\\Users\\Admin\\.gemini\\antigravity\\brain\\f53e8238-4fdf-4676-b9f2-f85a4ef6ea84\\visual-baseline\\legacy\\mobile\\03-search.png"
+    },
+    {
+      "viewport": "mobile",
+      "slug": "04-product-detail",
+      "url": "/product/detail/1001",
+      "file": "C:\\Users\\Admin\\.gemini\\antigravity\\brain\\f53e8238-4fdf-4676-b9f2-f85a4ef6ea84\\visual-baseline\\legacy\\mobile\\04-product-detail.png"
+    },
+    {
+      "viewport": "mobile",
+      "slug": "05-about",
+      "url": "/about",
+      "file": "C:\\Users\\Admin\\.gemini\\antigravity\\brain\\f53e8238-4fdf-4676-b9f2-f85a4ef6ea84\\visual-baseline\\legacy\\mobile\\05-about.png"
+    },
+    {
+      "viewport": "mobile",
+      "slug": "06-contact",
+      "url": "/contact",
+      "file": "C:\\Users\\Admin\\.gemini\\antigravity\\brain\\f53e8238-4fdf-4676-b9f2-f85a4ef6ea84\\visual-baseline\\legacy\\mobile\\06-contact.png"
+    },
+    {
+      "viewport": "mobile",
+      "slug": "07-login",
+      "url": "/auth/login/form",
+      "file": "C:\\Users\\Admin\\.gemini\\antigravity\\brain\\f53e8238-4fdf-4676-b9f2-f85a4ef6ea84\\visual-baseline\\legacy\\mobile\\07-login.png"
+    },
+    {
+      "viewport": "mobile",
+      "slug": "08-register",
+      "url": "/auth/register",
+      "file": "C:\\Users\\Admin\\.gemini\\antigravity\\brain\\f53e8238-4fdf-4676-b9f2-f85a4ef6ea84\\visual-baseline\\legacy\\mobile\\08-register.png"
+    },
+    {
+      "viewport": "mobile",
+      "slug": "09-forgot-password",
+      "url": "/auth/forgot-password",
+      "file": "C:\\Users\\Admin\\.gemini\\antigravity\\brain\\f53e8238-4fdf-4676-b9f2-f85a4ef6ea84\\visual-baseline\\legacy\\mobile\\09-forgot-password.png"
+    },
+    {
+      "viewport": "mobile",
+      "slug": "10-change-password",
+      "url": "/auth/change-password",
+      "file": "C:\\Users\\Admin\\.gemini\\antigravity\\brain\\f53e8238-4fdf-4676-b9f2-f85a4ef6ea84\\visual-baseline\\legacy\\mobile\\10-change-password.png"
+    },
+    {
+      "viewport": "mobile",
+      "slug": "11-cart",
+      "url": "/cart/view",
+      "file": "C:\\Users\\Admin\\.gemini\\antigravity\\brain\\f53e8238-4fdf-4676-b9f2-f85a4ef6ea84\\visual-baseline\\legacy\\mobile\\11-cart.png"
+    },
+    {
+      "viewport": "mobile",
+      "slug": "12-checkout",
+      "url": "/cart/checkout",
+      "file": "C:\\Users\\Admin\\.gemini\\antigravity\\brain\\f53e8238-4fdf-4676-b9f2-f85a4ef6ea84\\visual-baseline\\legacy\\mobile\\12-checkout.png"
+    },
+    {
+      "viewport": "mobile",
+      "slug": "13-favorites",
+      "url": "/favorites",
+      "file": "C:\\Users\\Admin\\.gemini\\antigravity\\brain\\f53e8238-4fdf-4676-b9f2-f85a4ef6ea84\\visual-baseline\\legacy\\mobile\\13-favorites.png"
+    },
+    {
+      "viewport": "mobile",
+      "slug": "14-order-list",
+      "url": "/order/list",
+      "file": "C:\\Users\\Admin\\.gemini\\antigravity\\brain\\f53e8238-4fdf-4676-b9f2-f85a4ef6ea84\\visual-baseline\\legacy\\mobile\\14-order-list.png"
+    },
+    {
+      "viewport": "mobile",
+      "slug": "15-order-detail",
+      "url": "/order/detail/1",
+      "file": "C:\\Users\\Admin\\.gemini\\antigravity\\brain\\f53e8238-4fdf-4676-b9f2-f85a4ef6ea84\\visual-baseline\\legacy\\mobile\\15-order-detail.png"
+    },
+    {
+      "viewport": "mobile",
+      "slug": "16-admin-dashboard",
+      "url": "/admin/index.html#!/dashboard",
+      "file": "C:\\Users\\Admin\\.gemini\\antigravity\\brain\\f53e8238-4fdf-4676-b9f2-f85a4ef6ea84\\visual-baseline\\legacy\\mobile\\16-admin-dashboard.png"
+    },
+    {
+      "viewport": "mobile",
+      "slug": "17-admin-products",
+      "url": "/admin/index.html#!/product",
+      "file": "C:\\Users\\Admin\\.gemini\\antigravity\\brain\\f53e8238-4fdf-4676-b9f2-f85a4ef6ea84\\visual-baseline\\legacy\\mobile\\17-admin-products.png"
+    },
+    {
+      "viewport": "mobile",
+      "slug": "18-admin-categories",
+      "url": "/admin/index.html#!/category",
+      "file": "C:\\Users\\Admin\\.gemini\\antigravity\\brain\\f53e8238-4fdf-4676-b9f2-f85a4ef6ea84\\visual-baseline\\legacy\\mobile\\18-admin-categories.png"
+    },
+    {
+      "viewport": "mobile",
+      "slug": "19-admin-customers",
+      "url": "/admin/index.html#!/customer",
+      "file": "C:\\Users\\Admin\\.gemini\\antigravity\\brain\\f53e8238-4fdf-4676-b9f2-f85a4ef6ea84\\visual-baseline\\legacy\\mobile\\19-admin-customers.png"
+    },
+    {
+      "viewport": "mobile",
+      "slug": "20-admin-authorities",
+      "url": "/admin/index.html#!/authorize",
+      "file": "C:\\Users\\Admin\\.gemini\\antigravity\\brain\\f53e8238-4fdf-4676-b9f2-f85a4ef6ea84\\visual-baseline\\legacy\\mobile\\20-admin-authorities.png"
+    }
+  ]
+}

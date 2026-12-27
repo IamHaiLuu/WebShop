@@ -1,0 +1,10 @@
+{
+  "name": "@webshop/config",
+  "version": "2.0.0",
+  "private": true,
+  "files": [
+    "tsconfig.base.json",
+    "tsconfig.node.json",
+    "tsconfig.nextjs.json"
+  ]
+}
