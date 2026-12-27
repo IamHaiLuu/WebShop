@@ -1,0 +1,39 @@
+{
+  "name": "webshop",
+  "version": "2.0.0",
+  "private": true,
+  "packageManager": "pnpm@10.34.10",
+  "engines": {
+    "node": ">=22.0.0",
+    "pnpm": ">=10.0.0"
+  },
+  "scripts": {
+    "build": "pnpm --filter @webshop/shared-utils build && pnpm --filter @webshop/contracts build && pnpm --filter @webshop/backend build && pnpm --filter @webshop/frontend build",
+    "typecheck": "pnpm -r typecheck",
+    "db:generate": "pnpm --filter @webshop/backend prisma:generate",
+    "db:migrate": "pnpm --filter @webshop/backend prisma:migrate:deploy",
+    "db:seed": "pnpm --filter @webshop/backend prisma:seed",
+    "docker:up": "docker compose up -d --build",
+    "docker:down": "docker compose stop",
+    "docker:logs": "docker compose logs -f",
+    "docker:tunnel": "docker compose --profile tunnel up -d"
+  },
+  "devDependencies": {
+    "@types/node": "^22.13.10",
+    "typescript": "^5.8.2"
+  },
+  "pnpm": {
+    "overrides": {
+      "postcss": "^8.5.35"
+    },
+    "onlyBuiltDependencies": [
+      "@nestjs/core",
+      "@prisma/client",
+      "@prisma/engines",
+      "argon2",
+      "esbuild",
+      "prisma",
+      "sharp"
+    ]
+  }
+}
