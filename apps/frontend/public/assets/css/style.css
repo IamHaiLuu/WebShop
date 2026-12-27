@@ -1,14 +1,4 @@
 @charset "UTF-8";
-@import url(https://fonts.googleapis.com/css?family=Poppins:300,400,400i,500,500i,600,700,800,900);
-@import url(https://fonts.googleapis.com/css?family=Playfair+Display:400,400i,500,600,700);
-@import url(./animate.css);
-@import url(./fancybox.min.css);
-@import url(./headroom.css);
-@import url(./slicknav.min.css);
-@import url(./bootstrap.min.css);
-@import url(https://cdn.jsdelivr.net/npm/swiper@5.4.5/css/swiper.min.css);
-@import url(https://cdn.jsdelivr.net/npm/font-awesome@4.7.0/css/font-awesome.min.css);
-@import url(https://cdn.jsdelivr.net/npm/material-design-iconic-font@2.2.0/dist/css/material-design-iconic-font.min.css);
 
 ::-webkit-scrollbar {
     width: 8px
@@ -1782,47 +1772,9 @@ section .container-fluid {
     position: relative;
 }
 
-.home-slider-area .home-slider-container .home-slider-wrapper.slider-default .swiper-slide-active .slider-content-area .slider-content .sub-title {
-    animation: 800ms ease-in-out 0s normal none 1 running zoomIn;
-    -webkit-animation: 800ms ease-in-out 0s normal none 1 running zoomIn;
-    -moz-animation: 800ms ease-in-out 0s normal none 1 running zoomIn;
-    -ms-animation: 800ms ease-in-out 0s normal none 1 running zoomIn;
-    -o-animation: 800ms ease-in-out 0s normal none 1 running zoomIn;
-}
-
-.home-slider-area .home-slider-container .home-slider-wrapper.slider-default .swiper-slide-active .slider-content-area .slider-content .title {
-    animation: 1100ms ease-in-out 0s normal none 1 running bounceIn;
-    -webkit-animation: 1100ms ease-in-out 0s normal none 1 running bounceIn;
-    -moz-animation: 1100ms ease-in-out 0s normal none 1 running bounceIn;
-    -ms-animation: 1100ms ease-in-out 0s normal none 1 running bounceIn;
-    -o-animation: 1100ms ease-in-out 0s normal none 1 running bounceIn;
-}
-
-.home-slider-area .home-slider-container .home-slider-wrapper.slider-default .swiper-slide-active .slider-content-area .slider-content h4 {
-    animation: 900ms ease-in-out 0s normal none 1 running zoomIn;
-    -webkit-animation: 900ms ease-in-out 0s normal none 1 running zoomIn;
-    -moz-animation: 900ms ease-in-out 0s normal none 1 running zoomIn;
-    -ms-animation: 900ms ease-in-out 0s normal none 1 running zoomIn;
-    -o-animation: 900ms ease-in-out 0s normal none 1 running zoomIn;
-}
-
-.home-slider-area .home-slider-container .home-slider-wrapper.slider-default .swiper-slide-active .slider-content-area .slider-content p {
-    animation: 600ms ease-in-out 0s normal none 1 running zoomIn;
-    -webkit-animation: 600ms ease-in-out 0s normal none 1 running zoomIn;
-    -moz-animation: 600ms ease-in-out 0s normal none 1 running zoomIn;
-    -ms-animation: 600ms ease-in-out 0s normal none 1 running zoomIn;
-    -o-animation: 600ms ease-in-out 0s normal none 1 running zoomIn;
-}
-
-.home-slider-area .home-slider-container .home-slider-wrapper.slider-default .swiper-slide-active .slider-content-area .slider-content .btn-slider {
-    animation: 1200ms ease-in-out 0s normal none 1 running slideInUp;
-    -webkit-animation: 1200ms ease-in-out 0s normal none 1 running slideInUp;
-    -moz-animation: 1200ms ease-in-out 0s normal none 1 running slideInUp;
-    -ms-animation: 1200ms ease-in-out 0s normal none 1 running slideInUp;
-    -o-animation: 1200ms ease-in-out 0s normal none 1 running slideInUp;
-}
-
 .home-slider-area .home-slider-container .home-slider-wrapper.slider-default .slider-content-area {
+    position: relative;
+    overflow: hidden;
     height: 800px;
     background-position: center center;
     background-size: cover;
@@ -1845,6 +1797,8 @@ section .container-fluid {
 }
 
 .home-slider-area .home-slider-container .home-slider-wrapper.slider-default .slider-content-area .slider-content {
+    position: relative;
+    z-index: 1;
     max-width: 590px;
     margin-right: 344px;
 }
@@ -1861,19 +1815,6 @@ section .container-fluid {
         margin-left: auto;
         text-align: center;
     }
-}
-
-.home-slider-area .home-slider-container .home-slider-wrapper.slider-default .slider-content-area .slider-content .sub-title,
-.home-slider-area .home-slider-container .home-slider-wrapper.slider-default .slider-content-area .slider-content .title,
-.home-slider-area .home-slider-container .home-slider-wrapper.slider-default .slider-content-area .slider-content h4,
-.home-slider-area .home-slider-container .home-slider-wrapper.slider-default .slider-content-area .slider-content p,
-.home-slider-area .home-slider-container .home-slider-wrapper.slider-default .slider-content-area .slider-content .btn-slider {
-    -webkit-animation-duration: 1s;
-    animation-duration: 1s;
-    -webkit-animation-fill-mode: both;
-    animation-fill-mode: both;
-    -webkit-animation-name: fadeOut;
-    animation-name: fadeOut;
 }
 
 .home-slider-area .home-slider-container .home-slider-wrapper.slider-default .slider-content-area .slider-content .sub-title {
@@ -5789,6 +5730,247 @@ section .container-fluid {
 .product-item img {
     height: 150px;
     max-width: 100%;
+}
+
+/* ==========================================================================
+   Julie Storefront UX, Accessibility & Image Frame Enhancements
+   ========================================================================== */
+
+/* Visually hidden accessible labels */
+.visually-hidden:where(:not(:focus-within, :active)) {
+    position: absolute !important;
+    clip-path: inset(50%) !important;
+    overflow: hidden !important;
+    width: 1px !important;
+    height: 1px !important;
+    margin: -1px !important;
+    padding: 0 !important;
+    border: 0 !important;
+    white-space: nowrap !important;
+}
+
+/* Visible keyboard focus ring without affecting mouse interactions */
+:where(a, button, input, select, textarea, [tabindex]):focus-visible {
+    outline: 2px solid #f76b6a !important;
+    outline-offset: 2px !important;
+}
+
+/* Button resets for semantic menu triggers preserving exact Julie link styling */
+.action-btn-reset {
+    background: transparent;
+    border: 0;
+    padding: 0;
+    font-family: inherit;
+}
+
+.header-area .header-navigation-area .main-menu.nav > li > .nav-submenu-trigger {
+    background: transparent;
+    border: 0;
+    font-family: inherit;
+    display: inline-block;
+    cursor: pointer;
+    color: #0a0a0a;
+    font-size: 15px;
+    font-weight: 600;
+    height: 100px;
+    line-height: 102px;
+    padding: 0 22px 0 23px;
+    position: relative;
+    text-transform: capitalize;
+    transition: all 0.5s ease-out;
+}
+
+@media only screen and (max-width: 1199px) {
+    .header-area .header-navigation-area .main-menu.nav > li > .nav-submenu-trigger {
+        font-size: 15px;
+        padding: 0 12px;
+    }
+}
+
+.header-area.sticky-header.sticky.header-area .header-navigation-area .main-menu.nav > li > .nav-submenu-trigger {
+    height: 50px;
+    line-height: 50px;
+}
+
+.header-area .header-navigation-area .main-menu.nav > li.active > .nav-submenu-trigger,
+.header-area .header-navigation-area .main-menu.nav > li > .nav-submenu-trigger:hover,
+.header-area .header-navigation-area .main-menu.nav .has-submenu.is-open > .nav-submenu-trigger {
+    color: #f76b6a;
+}
+
+/* Keyboard-operable submenu, search, account, and mini-cart open states */
+.has-submenu.is-open > .submenu-nav {
+    transform: perspective(600px) rotateX(0deg);
+    opacity: 1;
+    visibility: visible;
+    pointer-events: auto;
+    transition: opacity 0.25s ease-out, transform 0.25s ease-out;
+}
+
+.header-action-area .header-action .navs-menu.is-open .action-item {
+    color: #f76b6a;
+}
+
+.header-action-area .header-action .navs-menu.is-open .navs-dropdown {
+    opacity: 1;
+    top: 100%;
+    visibility: visible;
+    transition: opacity 0.25s ease-out, top 0.25s ease-out;
+}
+
+.header-action-area .header-action .mini-cart.is-open .mini-cart-dropdown,
+.header-action-area .header-action .mini-cart:focus-within .mini-cart-dropdown {
+    top: 100%;
+    opacity: 1;
+    visibility: visible;
+}
+
+.res-mobile-menu .slicknav_nav li .slicknav_btn_item {
+    background: transparent;
+    border: 0;
+    width: 100%;
+    text-align: left;
+    font-family: inherit;
+    color: #1d1d1d;
+    font-size: 14px;
+    font-weight: 600;
+    line-height: 25px;
+    padding: 8px 20px;
+    margin: 0;
+    text-transform: capitalize;
+    position: relative;
+    display: block;
+}
+
+.res-mobile-menu .slicknav_nav li .slicknav_btn_item:hover,
+.res-mobile-menu .slicknav_nav .slicknav_open > .slicknav_btn_item {
+    color: #f76b6a;
+}
+
+.res-mobile-menu .slicknav_nav li .slicknav_btn_item .slicknav_arrow {
+    background-color: transparent;
+    color: inherit;
+    font-size: 12px;
+    display: block;
+    text-align: center;
+    margin: 0;
+    position: absolute;
+    right: 0;
+    top: 50%;
+    transform: translateY(-50%);
+    height: 32px;
+    line-height: 34px;
+    width: 48px;
+}
+
+/* Hero banner WebP picture element maintaining exact 1920x800 cover crop */
+.home-slider-area .slider-bg-picture {
+    position: absolute;
+    inset: 0;
+    display: block;
+    width: 100%;
+    height: 100%;
+    z-index: 0;
+    pointer-events: none;
+}
+
+.home-slider-area .slider-bg-img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    object-position: center center;
+    display: block;
+}
+
+.home-slider-area .home-slider-container:focus-within .swiper-button-next,
+.home-slider-area .home-slider-container:focus-within .swiper-button-prev {
+    opacity: 1;
+}
+
+/* Product card aspect-ratio reservation to eliminate CLS while preserving 150px Julie frame */
+.product-item .inner-content .product-thumb .product-thumb-link {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 100%;
+    max-width: 275px;
+    margin: 0 auto;
+    aspect-ratio: 11 / 6;
+}
+
+.product-item .inner-content .product-thumb .product-thumb-link img {
+    width: 100%;
+    height: 100%;
+    max-height: 150px;
+    object-fit: contain;
+}
+
+.product-item .inner-content:focus-within .product-action .addto-wrap a {
+    opacity: 1;
+    visibility: visible;
+    transform: scale(1);
+}
+
+.mini-cart-thumb-img,
+.product-information .shipping-cart-subtotal .shipping-cart-item .thumb img {
+    aspect-ratio: 1 / 1;
+    object-fit: contain;
+    background-color: #fff;
+}
+
+/* Long product title wrapping without breaking grid alignment or overflowing horizontally */
+.product-item .inner-content .product-info {
+    padding-inline: 8px;
+}
+
+.product-item .inner-content .product-info .title {
+    line-height: 1.55;
+    min-height: 25px;
+    overflow-wrap: break-word;
+    word-break: break-word;
+    text-wrap: balance;
+}
+
+.product-item .inner-content .product-info .title a {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    overflow: hidden;
+}
+
+.header-action-area .header-action .mini-cart-dropdown .cart-item .content .title {
+    width: auto;
+    max-width: calc(100% - 28px);
+    white-space: normal;
+    line-height: 1.35;
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    overflow-wrap: break-word;
+}
+
+.product-information .shipping-cart-subtotal .shipping-cart-item .content {
+    min-width: 0;
+}
+
+.product-information .shipping-cart-subtotal .shipping-cart-item .content .title,
+.product-single-item .product-single-info .title,
+.shopping-cart-wrap .cart-table .table .indecor-product-name .title {
+    overflow-wrap: break-word;
+    word-break: break-word;
+}
+
+/* List load error notification panel */
+.list-load-error-box {
+    max-width: 540px;
+    background-color: #fff9f9;
+    border: 1px solid #f5c6cb;
+    border-radius: 6px;
+}
+
+.list-load-error-icon {
+    font-size: 44px;
+    color: #f76b6a;
 }
 
 input[type="number"] {

@@ -17,6 +17,28 @@ export function StorefrontDocumentShell({
                 <meta charSet="utf-8" />
                 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
                 <link rel="shortcut icon" href="/assets/img/favicon.ico" type="image/x-icon" />
+                <link rel="preconnect" href="https://fonts.googleapis.com" />
+                <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous" />
+                <link rel="preconnect" href="https://cdn.jsdelivr.net" crossOrigin="anonymous" />
+                <link
+                    rel="stylesheet"
+                    href="https://fonts.googleapis.com/css?family=Poppins:300,400,400i,500,500i,600,700,800,900&display=swap"
+                />
+                <link rel="stylesheet" href="/assets/css/headroom.css" />
+                <link rel="stylesheet" href="/assets/css/slicknav.min.css" />
+                <link rel="stylesheet" href="/assets/css/bootstrap.min.css" />
+                <link
+                    rel="stylesheet"
+                    href="https://cdn.jsdelivr.net/npm/swiper@5.4.5/css/swiper.min.css"
+                />
+                <link
+                    rel="stylesheet"
+                    href="https://cdn.jsdelivr.net/npm/font-awesome@4.7.0/css/font-awesome.min.css"
+                />
+                <link
+                    rel="stylesheet"
+                    href="https://cdn.jsdelivr.net/npm/material-design-iconic-font@2.2.0/dist/css/material-design-iconic-font.min.css"
+                />
                 <link rel="stylesheet" href="/assets/css/style.css" />
                 <link rel="stylesheet" href="/assets/css/favorite.css" />
             </head>

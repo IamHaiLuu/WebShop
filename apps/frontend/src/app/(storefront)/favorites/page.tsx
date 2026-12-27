@@ -4,12 +4,13 @@ import React from 'react';
 import Link from 'next/link';
 import { PageHeaderBanner } from '../../../components/shared/PageHeaderBanner';
 import { ProductCard } from '../../../components/shared/ProductCard';
+import { ListLoadErrorState } from '../../../components/shared/ListLoadErrorState';
 import { useAuthSession, useWishlist, useWishlistActions } from '../../../hooks/use-shop-queries';
 
 export default function FavoritesPage() {
     const { data: session, isLoading: sessionLoading } = useAuthSession();
     const isAuthenticated = Boolean(session?.authenticated);
-    const { data: wishlist, isLoading } = useWishlist(isAuthenticated);
+    const { data: wishlist, isLoading, isError, error, refetch } = useWishlist(isAuthenticated);
     const { removeFromFavorites } = useWishlistActions();
 
     const items = isAuthenticated ? (wishlist?.items ?? []) : [];
@@ -30,6 +31,13 @@ export default function FavoritesPage() {
                                 <div className="text-center py-5">
                                     Đang tải danh sách yêu thích...
                                 </div>
+                            ) : isAuthenticated && isError ? (
+                                <ListLoadErrorState
+                                    title="Không thể tải danh sách yêu thích"
+                                    error={error}
+                                    fallbackMessage="Đã xảy ra lỗi khi tải danh sách sản phẩm yêu thích. Vui lòng thử lại."
+                                    onRetry={() => void refetch()}
+                                />
                             ) : items.length > 0 ? (
                                 <div className="row">
                                     {items.map((product) => (

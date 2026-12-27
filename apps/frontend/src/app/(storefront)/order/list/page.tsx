@@ -6,6 +6,7 @@ import { useRouter } from 'next/navigation';
 import { useQuery } from '@tanstack/react-query';
 import { formatUsdPrice, formatVndAmount } from '@webshop/shared-utils';
 import { PageHeaderBanner } from '../../../../components/shared/PageHeaderBanner';
+import { ListLoadErrorState } from '../../../../components/shared/ListLoadErrorState';
 import { QUERY_KEYS, useAuthSession } from '../../../../hooks/use-shop-queries';
 import { shoppingApi } from '../../../../services/shopping.service';
 
@@ -29,7 +30,13 @@ export default function OrderListPage() {
         }
     }, [sessionLoading, isAuthenticated, router]);
 
-    const { data: orders = [], isLoading } = useQuery({
+    const {
+        data: orders = [],
+        isLoading,
+        isError,
+        error,
+        refetch,
+    } = useQuery({
         queryKey: QUERY_KEYS.myOrders,
         queryFn: () => shoppingApi.getMyOrders(),
         enabled: isAuthenticated,
@@ -68,6 +75,17 @@ export default function OrderListPage() {
                                                 <tr>
                                                     <td colSpan={7} className="py-4 text-center">
                                                         Đang tải lịch sử đơn hàng...
+                                                    </td>
+                                                </tr>
+                                            ) : isError ? (
+                                                <tr>
+                                                    <td colSpan={7} className="p-0">
+                                                        <ListLoadErrorState
+                                                            title="Không thể tải danh sách đơn hàng"
+                                                            error={error}
+                                                            fallbackMessage="Đã xảy ra lỗi khi tải lịch sử đơn hàng của bạn. Vui lòng thử lại."
+                                                            onRetry={() => void refetch()}
+                                                        />
                                                     </td>
                                                 </tr>
                                             ) : orders.length === 0 ? (

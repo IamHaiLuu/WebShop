@@ -11,6 +11,7 @@ import {
     formatVndAmount,
 } from '@webshop/shared-utils';
 import { QUERY_KEYS, useAuthSession, useCart } from '../../../../hooks/use-shop-queries';
+import { resolveBackendThumbnailUrl } from '../../../../lib/media-url';
 import { shoppingApi } from '../../../../services/shopping.service';
 import { useToastStore } from '../../../../stores/toast.store';
 import { ApiClientError } from '../../../../lib/api-client';
@@ -339,8 +340,14 @@ export default function CheckoutPage() {
                                             >
                                                 <div className="thumb">
                                                     <img
-                                                        src={item.product.thumbnailUrl}
+                                                        src={resolveBackendThumbnailUrl(
+                                                            item.product,
+                                                        )}
                                                         alt={item.product.name}
+                                                        width={64}
+                                                        height={64}
+                                                        loading="lazy"
+                                                        decoding="async"
                                                     />
                                                     <span className="quantity">
                                                         {item.quantity}

@@ -7,6 +7,7 @@ import { useQuery } from '@tanstack/react-query';
 import { catalogApi } from '../../../services/catalog.service';
 import { PageHeaderBanner } from '../../../components/shared/PageHeaderBanner';
 import { ProductCard } from '../../../components/shared/ProductCard';
+import { ListLoadErrorState } from '../../../components/shared/ListLoadErrorState';
 
 function SearchResultsContent() {
     const router = useRouter();
@@ -14,7 +15,7 @@ function SearchResultsContent() {
     const keyword = searchParams?.get('keyword')?.trim() || '';
     const cid = searchParams?.get('cid')?.trim() || undefined;
 
-    const { data, isLoading } = useQuery({
+    const { data, isLoading, isError, error, refetch } = useQuery({
         queryKey: ['catalog', 'search', keyword, cid ?? 'all'],
         queryFn: () =>
             catalogApi.getProducts({
@@ -68,6 +69,13 @@ function SearchResultsContent() {
 
                             {isLoading ? (
                                 <div className="text-center py-5">Đang tìm kiếm sản phẩm...</div>
+                            ) : isError ? (
+                                <ListLoadErrorState
+                                    title="Không thể tải kết quả tìm kiếm"
+                                    error={error}
+                                    fallbackMessage="Không kết nối được với máy chủ tìm kiếm sản phẩm. Vui lòng thử lại."
+                                    onRetry={() => void refetch()}
+                                />
                             ) : items.length === 0 ? (
                                 <div className="no-results text-center py-5">
                                     <div className="mb-4">

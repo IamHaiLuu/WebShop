@@ -15,6 +15,25 @@ export default function AdminRootLayout({ children }: { children: React.ReactNod
                 <meta charSet="utf-8" />
                 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
                 <link rel="shortcut icon" href="/assetss/img/favicon.ico" />
+                <link rel="preconnect" href="https://fonts.googleapis.com" />
+                <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous" />
+                <link
+                    rel="stylesheet"
+                    href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@300;400;500;600;700;800&display=swap"
+                />
+                <link rel="stylesheet" href="/assetss/css/bootstrap.min.css" />
+                <link
+                    rel="stylesheet"
+                    href="https://cdn.jsdelivr.net/gh/duyplus/fontawesome-pro@5.15.3/css/all.min.css"
+                />
+                <link
+                    rel="stylesheet"
+                    href="https://cdnjs.cloudflare.com/ajax/libs/MaterialDesign-Webfont/2.5.94/css/materialdesignicons.min.css"
+                />
+                <link
+                    rel="stylesheet"
+                    href="https://cdnjs.cloudflare.com/ajax/libs/dripicons/2.0.0/webfont.min.css"
+                />
                 <link rel="stylesheet" type="text/css" href="/assetss/css/style.css" />
             </head>
             <body className="fixed-left">

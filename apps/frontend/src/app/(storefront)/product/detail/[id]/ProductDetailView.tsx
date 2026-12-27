@@ -1,13 +1,14 @@
 'use client';
 
-import React, { useState } from 'react';
-import Link from 'next/link';
+import React, { useEffect, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { ProductDetailDto } from '@webshop/contracts';
 import { formatUsdPrice } from '@webshop/shared-utils';
 import { catalogApi } from '../../../../../services/catalog.service';
 import { PageHeaderBanner } from '../../../../../components/shared/PageHeaderBanner';
+import { ProductCard } from '../../../../../components/shared/ProductCard';
 import { useCartActions, useWishlistActions } from '../../../../../hooks/use-shop-queries';
+import { resolveBackendDetailUrl } from '../../../../../lib/media-url';
 
 export function ProductDetailView({ initialProduct }: { initialProduct: ProductDetailDto }) {
     const [activeTab, setActiveTab] = useState<'description' | 'reviews'>('description');
@@ -22,8 +23,20 @@ export function ProductDetailView({ initialProduct }: { initialProduct: ProductD
         initialData: initialProduct,
     });
 
+    useEffect(() => {
+        if (!lightboxOpen) return;
+        const onKeyDown = (e: KeyboardEvent) => {
+            if (e.key === 'Escape') {
+                setLightboxOpen(false);
+            }
+        };
+        window.addEventListener('keydown', onKeyDown);
+        return () => window.removeEventListener('keydown', onKeyDown);
+    }, [lightboxOpen]);
+
     const favorited = isFavorite(item.id);
     const inStock = item.available && item.quantity > 0;
+    const detailImageSrc = resolveBackendDetailUrl(item);
 
     return (
         <>
@@ -40,7 +53,7 @@ export function ProductDetailView({ initialProduct }: { initialProduct: ProductD
                                             <div className="zoom zoom-hover">
                                                 <a
                                                     className="lightbox-image"
-                                                    href={item.imageUrl}
+                                                    href={detailImageSrc}
                                                     onClick={(e) => {
                                                         e.preventDefault();
                                                         setLightboxOpen(true);
@@ -48,9 +61,10 @@ export function ProductDetailView({ initialProduct }: { initialProduct: ProductD
                                                 >
                                                     <img
                                                         className="m-auto d-block my-5"
-                                                        src={item.imageUrl}
+                                                        src={detailImageSrc}
                                                         alt={item.name}
                                                         fetchPriority="high"
+                                                        decoding="async"
                                                     />
                                                 </a>
                                             </div>
@@ -71,32 +85,56 @@ export function ProductDetailView({ initialProduct }: { initialProduct: ProductD
                                             <div className="mb-2">
                                                 {inStock ? (
                                                     <span className="stock-label in-stock">
-                                                        <i className="zmdi zmdi-check"></i> Còn hàng
-                                                        ({item.quantity})
+                                                        <i
+                                                            className="zmdi zmdi-check"
+                                                            aria-hidden="true"
+                                                        ></i>{' '}
+                                                        Còn hàng ({item.quantity})
                                                     </span>
                                                 ) : (
                                                     <span className="stock-label out-of-stock">
-                                                        <i className="zmdi zmdi-close"></i> Hết hàng
+                                                        <i
+                                                            className="zmdi zmdi-close"
+                                                            aria-hidden="true"
+                                                        ></i>{' '}
+                                                        Hết hàng
                                                     </span>
                                                 )}
                                             </div>
                                             <div className="rating-box-wrap">
-                                                <div className="rating-box">
-                                                    <i className="fa fa-star"></i>{' '}
-                                                    <i className="fa fa-star"></i>{' '}
-                                                    <i className="fa fa-star"></i>{' '}
-                                                    <i className="fa fa-star"></i>{' '}
-                                                    <i className="fa fa-star"></i>
+                                                <div
+                                                    className="rating-box"
+                                                    aria-label="5 trên 5 sao"
+                                                >
+                                                    <i
+                                                        className="fa fa-star"
+                                                        aria-hidden="true"
+                                                    ></i>{' '}
+                                                    <i
+                                                        className="fa fa-star"
+                                                        aria-hidden="true"
+                                                    ></i>{' '}
+                                                    <i
+                                                        className="fa fa-star"
+                                                        aria-hidden="true"
+                                                    ></i>{' '}
+                                                    <i
+                                                        className="fa fa-star"
+                                                        aria-hidden="true"
+                                                    ></i>{' '}
+                                                    <i
+                                                        className="fa fa-star"
+                                                        aria-hidden="true"
+                                                    ></i>
                                                 </div>
                                             </div>
                                             <p>
-                                                On the other hand, we denounce with righteous
-                                                indignation and dislike men who are so beguiled and
-                                                demoralized by the charms of pleasure of the moment,
-                                                so blinded by desire, that they cannot foresee the
-                                                pain and trouble that are bound to ensue; and equal
-                                                blame belongs to those who fail in their duty
-                                                through weakness of will
+                                                Sản phẩm thuộc nhóm{' '}
+                                                {item.category.name.toLowerCase()} chính hãng tại
+                                                cửa hàng Julie, nổi bật với thiết kế chỉn chu, hoàn
+                                                thiện tỉ mỉ và độ bền ổn định trong quá trình sử
+                                                dụng hằng ngày. Mỗi đơn hàng đều được kiểm tra kỹ
+                                                trước khi đóng gói và hỗ trợ đổi trả minh bạch.
                                             </p>
                                             <div className="product-action-simple">
                                                 <div className="product-wishlist">
@@ -115,6 +153,7 @@ export function ProductDetailView({ initialProduct }: { initialProduct: ProductD
                                                                     ? 'zmdi zmdi-favorite'
                                                                     : 'zmdi zmdi-favorite-outline'
                                                             }
+                                                            aria-hidden="true"
                                                         ></i>{' '}
                                                         <span>
                                                             {favorited
@@ -127,6 +166,7 @@ export function ProductDetailView({ initialProduct }: { initialProduct: ProductD
                                                     <a
                                                         href="#add-to-cart"
                                                         className={`btn-payment ${!inStock ? 'disabled opacity-50' : ''}`}
+                                                        aria-disabled={!inStock}
                                                         onClick={(e) => {
                                                             e.preventDefault();
                                                             if (inStock) {
@@ -145,28 +185,40 @@ export function ProductDetailView({ initialProduct }: { initialProduct: ProductD
                                                             onClick={(e) => e.preventDefault()}
                                                             aria-label="Facebook"
                                                         >
-                                                            <i className="fa fa-facebook"></i>
+                                                            <i
+                                                                className="fa fa-facebook"
+                                                                aria-hidden="true"
+                                                            ></i>
                                                         </a>
                                                         <a
                                                             href="#share-tw"
                                                             onClick={(e) => e.preventDefault()}
                                                             aria-label="Twitter"
                                                         >
-                                                            <i className="fa fa-twitter"></i>
+                                                            <i
+                                                                className="fa fa-twitter"
+                                                                aria-hidden="true"
+                                                            ></i>
                                                         </a>
                                                         <a
                                                             href="#share-pin"
                                                             onClick={(e) => e.preventDefault()}
                                                             aria-label="Pinterest"
                                                         >
-                                                            <i className="fa fa-pinterest"></i>
+                                                            <i
+                                                                className="fa fa-pinterest"
+                                                                aria-hidden="true"
+                                                            ></i>
                                                         </a>
                                                         <a
                                                             href="#share-gp"
                                                             onClick={(e) => e.preventDefault()}
                                                             aria-label="Google"
                                                         >
-                                                            <i className="fa fa-google-plus"></i>
+                                                            <i
+                                                                className="fa fa-google-plus"
+                                                                aria-hidden="true"
+                                                            ></i>
                                                         </a>
                                                     </div>
                                                 </div>
@@ -178,7 +230,6 @@ export function ProductDetailView({ initialProduct }: { initialProduct: ProductD
                         </div>
                     </div>
 
-                    {/* Description / Reviews Tabs matching templates/product/detail.html */}
                     <div className="row">
                         <div className="col-12">
                             <div className="product-review-tabs-content">
@@ -224,12 +275,10 @@ export function ProductDetailView({ initialProduct }: { initialProduct: ProductD
                                         >
                                             <div className="product-description">
                                                 <p className="mb-0">
-                                                    {item.category.description} — There are many
-                                                    variations of passages of Lorem Ipsum available,
-                                                    but the majority have suffered alteration in
-                                                    some form, by injected humour, or randomised
-                                                    words which don&apos;t look even slightly
-                                                    believable.
+                                                    {item.category.description} — Sản phẩm được
+                                                    tuyển chọn từ các nhà cung cấp uy tín, đảm bảo
+                                                    thông số chuẩn xác, đóng gói an toàn và giao
+                                                    hàng tận nơi nhanh chóng trên toàn quốc.
                                                 </p>
                                             </div>
                                         </div>
@@ -257,6 +306,7 @@ export function ProductDetailView({ initialProduct }: { initialProduct: ProductD
                                                                             id="for_name"
                                                                             className="form-control"
                                                                             type="text"
+                                                                            autoComplete="name"
                                                                             placeholder="Enter your name"
                                                                         />
                                                                     </div>
@@ -270,6 +320,7 @@ export function ProductDetailView({ initialProduct }: { initialProduct: ProductD
                                                                             id="for_email"
                                                                             className="form-control"
                                                                             type="email"
+                                                                            autoComplete="email"
                                                                             placeholder="john.smith@example.com"
                                                                         />
                                                                     </div>
@@ -310,7 +361,6 @@ export function ProductDetailView({ initialProduct }: { initialProduct: ProductD
                 </div>
             </section>
 
-            {/* Related Products */}
             <section className="product-area product-new-arrivals-area product-related-area">
                 <div className="container">
                     <div className="row">
@@ -323,41 +373,13 @@ export function ProductDetailView({ initialProduct }: { initialProduct: ProductD
                     <div className="row">
                         {item.relatedProducts.slice(0, 4).map((p) => (
                             <div className="col-md-3" key={p.id}>
-                                <div className="product-item">
-                                    <div className="inner-content">
-                                        <div className="product-thumb">
-                                            <Link href={`/product/detail/${p.id}`}>
-                                                <img
-                                                    className="product-item m-auto d-block"
-                                                    src={p.thumbnailUrl}
-                                                    alt={p.name}
-                                                    loading="lazy"
-                                                />
-                                            </Link>
-                                        </div>
-                                        <div className="product-desc">
-                                            <div className="product-info">
-                                                <h4 className="title">
-                                                    <Link href={`/product/detail/${p.id}`}>
-                                                        {p.name}
-                                                    </Link>
-                                                </h4>
-                                                <div className="prices">
-                                                    <span className="price">
-                                                        {formatUsdPrice(p.price)}
-                                                    </span>
-                                                </div>
-                                            </div>
-                                        </div>
-                                    </div>
-                                </div>
+                                <ProductCard product={p} />
                             </div>
                         ))}
                     </div>
                 </div>
             </section>
 
-            {/* Lightbox Modal replacing jQuery Fancybox */}
             {lightboxOpen && (
                 <div
                     role="dialog"
@@ -376,7 +398,7 @@ export function ProductDetailView({ initialProduct }: { initialProduct: ProductD
                     }}
                 >
                     <img
-                        src={item.imageUrl}
+                        src={detailImageSrc}
                         alt={item.name}
                         style={{ maxHeight: '85vh', maxWidth: '90vw', borderRadius: 4 }}
                     />

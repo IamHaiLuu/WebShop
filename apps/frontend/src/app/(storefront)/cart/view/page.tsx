@@ -4,12 +4,14 @@ import React from 'react';
 import Link from 'next/link';
 import { formatUsdPrice } from '@webshop/shared-utils';
 import { PageHeaderBanner } from '../../../../components/shared/PageHeaderBanner';
+import { ListLoadErrorState } from '../../../../components/shared/ListLoadErrorState';
 import { useAuthSession, useCart, useCartActions } from '../../../../hooks/use-shop-queries';
+import { resolveBackendThumbnailUrl } from '../../../../lib/media-url';
 
 export default function CartViewPage() {
     const { data: session } = useAuthSession();
     const isAuthenticated = Boolean(session?.authenticated);
-    const { data: cart, isLoading } = useCart(isAuthenticated);
+    const { data: cart, isLoading, isError, error, refetch } = useCart(isAuthenticated);
     const { updateQuantity, removeFromCart, clearCart } = useCartActions();
 
     const items = isAuthenticated ? (cart?.items ?? []) : [];
@@ -52,6 +54,17 @@ export default function CartViewPage() {
                                                         Đang tải giỏ hàng...
                                                     </td>
                                                 </tr>
+                                            ) : isError && isAuthenticated ? (
+                                                <tr>
+                                                    <td colSpan={6} className="p-0">
+                                                        <ListLoadErrorState
+                                                            title="Không thể tải giỏ hàng"
+                                                            error={error}
+                                                            fallbackMessage="Đã xảy ra lỗi khi tải dữ liệu giỏ hàng của bạn. Vui lòng thử lại."
+                                                            onRetry={() => void refetch()}
+                                                        />
+                                                    </td>
+                                                </tr>
                                             ) : items.length === 0 ? (
                                                 <tr>
                                                     <td
@@ -81,9 +94,12 @@ export default function CartViewPage() {
                                                         <td className="indecor-product-thumbnail">
                                                             <img
                                                                 className="w-50"
-                                                                src={item.product.thumbnailUrl}
+                                                                src={resolveBackendThumbnailUrl(
+                                                                    item.product,
+                                                                )}
                                                                 alt={item.product.name}
                                                                 loading="lazy"
+                                                                decoding="async"
                                                             />
                                                         </td>
                                                         <td className="indecor-product-name">
