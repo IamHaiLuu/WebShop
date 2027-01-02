@@ -3,6 +3,7 @@
 import React, { useState } from 'react';
 import Link from 'next/link';
 import { PaginatedData, ProductDto, ProductSortOption } from '@webshop/contracts';
+import { withBasePath } from '../../lib/base-path';
 import { HomeHeroBanner } from './HomeHeroBanner';
 import { HomeProductGrid } from './HomeProductGrid';
 import { HomeCatalogPagination } from './HomeCatalogPagination';
@@ -17,7 +18,7 @@ const BRAND_LOGOS = [
     '/assets/img/brand/4.jpg',
     '/assets/img/brand/5.jpg',
     '/assets/img/brand/1.jpg',
-];
+].map((src) => withBasePath(src));
 
 export function HomeCatalogView({
     page0 = 0,

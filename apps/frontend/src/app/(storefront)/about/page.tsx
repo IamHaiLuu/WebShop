@@ -4,6 +4,7 @@ import React from 'react';
 import Link from 'next/link';
 import { PageHeaderBanner } from '../../../components/shared/PageHeaderBanner';
 import { useSiteSettings } from '../../../hooks/use-shop-queries';
+import { withBasePath } from '../../../lib/base-path';
 
 const DEFAULT_STATS = [
     { value: '10,000+', label: 'Khách hàng hài lòng' },
@@ -26,7 +27,7 @@ export default function AboutPage() {
     const p3 =
         settings?.aboutParagraph3 ||
         'Với trang web thân thiện với người dùng, giao hàng nhanh chóng và hỗ trợ khách hàng tận tình, chúng tôi phấn đấu vượt qua mong đợi của bạn ở mọi bước trong hành trình mua sắm.';
-    const imageUrl = settings?.aboutImageUrl || '/assets/img/about.png';
+    const imageUrl = withBasePath(settings?.aboutImageUrl || '/assets/img/about.png');
     const stats =
         settings?.aboutStats && settings.aboutStats.length > 0
             ? settings.aboutStats

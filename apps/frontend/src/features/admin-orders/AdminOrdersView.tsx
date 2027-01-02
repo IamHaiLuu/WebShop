@@ -1,6 +1,7 @@
 'use client';
 
 import React from 'react';
+import Link from 'next/link';
 import { AdminOrdersFilterBar } from './AdminOrdersFilterBar';
 import { AdminOrdersTable } from './AdminOrdersTable';
 import { AdminOrderDetailPanel } from './AdminOrderDetailPanel';
@@ -87,7 +88,7 @@ export function AdminOrdersView() {
                             <div className="btn-group float-right">
                                 <ol className="breadcrumb hide-phone p-0 m-0">
                                     <li className="breadcrumb-item">
-                                        <a href="/admin">Julie</a>
+                                        <Link href="/admin">Julie</Link>
                                     </li>
                                     <li className="breadcrumb-item active">Orders</li>
                                 </ol>

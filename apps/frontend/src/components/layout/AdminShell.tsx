@@ -2,6 +2,7 @@
 
 import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
+import { withBasePath } from '../../lib/base-path';
 import { usePathname, useRouter } from 'next/navigation';
 import { useQueryClient } from '@tanstack/react-query';
 import { RoleCode } from '@webshop/contracts';
@@ -93,7 +94,7 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
                             Tài khoản của bạn không có quyền Quản trị viên (ADMIN) hoặc Nhân viên
                             (STAFF).
                         </p>
-                        <a href="/" className="btn btn-primary">
+                        <a href={withBasePath('/')} className="btn btn-primary">
                             Quay về Trang chủ
                         </a>
                     </div>
@@ -116,8 +117,11 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
                 </button>
                 <div className="topbar-left">
                     <div className="text-center bg-logo">
-                        <a href="/" className="logo">
-                            <img src="/assets/img/logo-light.png" alt="Julie Logo" />
+                        <a href={withBasePath('/')} className="logo">
+                            <img
+                                src={withBasePath('/assets/img/logo-light.png')}
+                                alt="Julie Logo"
+                            />
                         </a>
                     </div>
                 </div>
@@ -169,9 +173,10 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
                                         }}
                                     >
                                         <img
-                                            src={
-                                                session.user?.avatarUrl || '/assetss/img/avatar.jpg'
-                                            }
+                                            src={withBasePath(
+                                                session.user?.avatarUrl ||
+                                                    '/assetss/img/avatar.jpg',
+                                            )}
                                             alt={session.user?.fullname || 'user'}
                                             className="rounded-circle"
                                         />
@@ -199,13 +204,13 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
                                                 </span>
                                             </div>
                                         </div>
-                                        <a className="dropdown-item" href="/">
+                                        <a className="dropdown-item" href={withBasePath('/')}>
                                             <i className="mdi mdi-store text-muted mr-1"></i>{' '}
                                             Storefront
                                         </a>
                                         <a
                                             className="dropdown-item"
-                                            href="/auth/logout"
+                                            href={withBasePath('/auth/logout')}
                                             onClick={handleLogout}
                                         >
                                             <i className="mdi mdi-logout text-muted mr-1"></i>{' '}

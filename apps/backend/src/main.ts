@@ -23,14 +23,26 @@ async function bootstrap(): Promise<void> {
     );
     app.use(cookieParser());
 
-    const allowedOrigins = [
-        env.APP_PUBLIC_URL.replace(/\/$/, ''),
-        'http://localhost:8080',
-        'http://127.0.0.1:8080',
-        ...(env.NODE_ENV !== 'production'
-            ? ['http://localhost:3000', 'http://127.0.0.1:3000']
-            : []),
-    ];
+    let publicOrigin: string | null = null;
+    try {
+        publicOrigin = new URL(env.APP_PUBLIC_URL).origin;
+    } catch {
+        publicOrigin = null;
+    }
+
+    const allowedOrigins = Array.from(
+        new Set(
+            [
+                publicOrigin,
+                env.APP_PUBLIC_URL.replace(/\/$/, ''),
+                'http://localhost:8080',
+                'http://127.0.0.1:8080',
+                ...(env.NODE_ENV !== 'production'
+                    ? ['http://localhost:3000', 'http://127.0.0.1:3000']
+                    : []),
+            ].filter((v): v is string => Boolean(v)),
+        ),
+    );
 
     app.enableCors({
         origin: allowedOrigins,

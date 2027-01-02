@@ -130,7 +130,7 @@ export default function AdminCategoriesPage() {
                             <div className="btn-group float-right">
                                 <ol className="breadcrumb hide-phone p-0 m-0">
                                     <li className="breadcrumb-item">
-                                        <a href="/admin">Julie</a>
+                                        <Link href="/admin">Julie</Link>
                                     </li>
                                     <li className="breadcrumb-item active">Categories</li>
                                 </ol>

@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState } from 'react';
+import Link from 'next/link';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { RoleCode } from '@webshop/contracts';
 import { adminApi } from '../../../../services/admin.service';
@@ -79,7 +80,7 @@ export default function AdminAuthoritiesPage() {
                             <div className="btn-group float-right">
                                 <ol className="breadcrumb hide-phone p-0 m-0">
                                     <li className="breadcrumb-item">
-                                        <a href="/admin">Julie</a>
+                                        <Link href="/admin">Julie</Link>
                                     </li>
                                     <li className="breadcrumb-item active">Authorities</li>
                                 </ol>

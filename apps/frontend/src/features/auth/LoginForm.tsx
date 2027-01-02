@@ -10,6 +10,7 @@ import { z } from 'zod';
 import { PageHeaderBanner } from '../../components/shared/PageHeaderBanner';
 import { PasswordInputField } from '../../components/shared/PasswordInputField';
 import { ApiClientError } from '../../lib/api-client';
+import { withBasePath } from '../../lib/base-path';
 import { sanitizeReturnUrl } from '../../lib/return-url';
 import { useToastStore } from '../../stores/toast.store';
 import { useAuthMutations, useAuthSession } from './useAuth';
@@ -182,7 +183,9 @@ export function LoginForm() {
                                                     <div className="text-center my-3">
                                                         <p className="fw-bold">HOẶC</p>
                                                         <a
-                                                            href="/api/v1/auth/google"
+                                                            href={withBasePath(
+                                                                '/api/v1/auth/google',
+                                                            )}
                                                             className="btn btn-danger rounded-0 me-2"
                                                             onClick={(e) => {
                                                                 if (

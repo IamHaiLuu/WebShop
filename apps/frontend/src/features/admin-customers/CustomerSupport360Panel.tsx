@@ -9,6 +9,7 @@ import { adminApi } from '../../services/admin.service';
 import { QUERY_KEYS } from '../../hooks/use-shop-queries';
 import { useToastStore } from '../../stores/toast.store';
 import { ApiClientError } from '../../lib/api-client';
+import { withBasePath } from '../../lib/base-path';
 import {
     formatOrderDateTimeVi,
     ORDER_STATUS_META,
@@ -105,7 +106,7 @@ export function CustomerSupport360Panel({
             <div className="d-flex flex-wrap justify-content-between align-items-center border-bottom pb-3 mb-3">
                 <div className="d-flex align-items-center">
                     <img
-                        src={summary.user.avatarUrl}
+                        src={withBasePath(summary.user.avatarUrl)}
                         alt={summary.user.fullname}
                         className="rounded-circle mr-3"
                         style={{ width: 54, height: 54, objectFit: 'cover' }}

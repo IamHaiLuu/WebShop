@@ -8,6 +8,7 @@ import { QUERY_KEYS, useAuthSession } from '../../../hooks/use-shop-queries';
 import { adminApi } from '../../../services/admin.service';
 import { useToastStore } from '../../../stores/toast.store';
 import { ApiClientError } from '../../../lib/api-client';
+import { withBasePath } from '../../../lib/base-path';
 import { AdminDashboardCharts } from '../../../features/admin-dashboard/AdminDashboardCharts';
 import { AdminDashboardTables } from '../../../features/admin-dashboard/AdminDashboardTables';
 
@@ -82,7 +83,7 @@ export default function AdminDashboardPage() {
                             <div className="btn-group float-right">
                                 <ol className="breadcrumb hide-phone p-0 m-0">
                                     <li className="breadcrumb-item">
-                                        <a href="/admin">Julie</a>
+                                        <Link href="/admin">Julie</Link>
                                     </li>
                                     <li className="breadcrumb-item active">Dashboard</li>
                                 </ol>
@@ -395,7 +396,9 @@ export default function AdminDashboardPage() {
                                 <h5 className="header-title pb-3 mt-0">New Customer</h5>
                                 <div className="media">
                                     <img
-                                        src={latestCustomer?.avatarUrl || '/assetss/img/avatar.jpg'}
+                                        src={withBasePath(
+                                            latestCustomer?.avatarUrl || '/assetss/img/avatar.jpg',
+                                        )}
                                         alt={latestCustomer?.fullname || 'New customer'}
                                         className="thumb-md rounded-circle"
                                     />
@@ -417,7 +420,7 @@ export default function AdminDashboardPage() {
                             <div className="card-body">
                                 <div className="d-sm-flex align-self-center">
                                     <img
-                                        src="/assetss/img/code.svg"
+                                        src={withBasePath('/assetss/img/code.svg')}
                                         alt="System Status"
                                         height={90}
                                     />
@@ -428,7 +431,7 @@ export default function AdminDashboardPage() {
                                             định.
                                         </p>
                                         <a
-                                            href="/"
+                                            href={withBasePath('/')}
                                             className="btn btn-sm btn-gradient-secondary mr-1"
                                         >
                                             Storefront

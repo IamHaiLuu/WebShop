@@ -3,6 +3,7 @@
 import React, { useEffect, useId, useRef, useState } from 'react';
 import Link from 'next/link';
 import { CategoryDto } from '@webshop/contracts';
+import { withBasePath } from '../../../lib/base-path';
 import { HeaderMobileSearchForm } from './HeaderSearch';
 
 function focusMenuItemAtIndex(container: HTMLElement | null, targetIndex: number) {
@@ -371,7 +372,7 @@ export function HeaderAccountMenu({
                                 {isAdminOrStaff && (
                                     <li>
                                         <a
-                                            href="/admin"
+                                            href={withBasePath('/admin')}
                                             tabIndex={isOpen ? 0 : -1}
                                             onClick={() => closeMenu(false)}
                                         >
@@ -610,7 +611,9 @@ export function HeaderMobileDrawer({
                                         <>
                                             {isAdminOrStaff && (
                                                 <li>
-                                                    <a href="/admin">Adminstrator</a>
+                                                    <a href={withBasePath('/admin')}>
+                                                        Adminstrator
+                                                    </a>
                                                 </li>
                                             )}
                                             <li>

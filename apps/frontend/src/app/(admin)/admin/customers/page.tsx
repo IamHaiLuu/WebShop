@@ -8,6 +8,7 @@ import { catalogApi } from '../../../../services/catalog.service';
 import { QUERY_KEYS, useAuthSession } from '../../../../hooks/use-shop-queries';
 import { useToastStore } from '../../../../stores/toast.store';
 import { ApiClientError } from '../../../../lib/api-client';
+import { withBasePath } from '../../../../lib/base-path';
 import { CustomerSupport360Panel } from '../../../../features/admin-customers/CustomerSupport360Panel';
 
 interface CustomerFormState {
@@ -247,7 +248,7 @@ export default function AdminCustomersPage() {
                             <div className="btn-group float-right">
                                 <ol className="breadcrumb hide-phone p-0 m-0">
                                     <li className="breadcrumb-item">
-                                        <a href="/admin">Julie</a>
+                                        <a href={withBasePath('/admin')}>Julie</a>
                                     </li>
                                     <li className="breadcrumb-item active">Customers</li>
                                 </ol>
@@ -312,7 +313,7 @@ export default function AdminCustomersPage() {
                                     <div className="card">
                                         <div className="card-body">
                                             <img
-                                                src={form.avatarPreview}
+                                                src={withBasePath(form.avatarPreview)}
                                                 className="img-fluid img-thumbnail"
                                                 style={{
                                                     maxHeight: 300,
@@ -676,7 +677,9 @@ export default function AdminCustomersPage() {
                                                             </td>
                                                             <td className="align-center">
                                                                 <img
-                                                                    src={item.avatarUrl}
+                                                                    src={withBasePath(
+                                                                        item.avatarUrl,
+                                                                    )}
                                                                     style={{
                                                                         maxWidth: 44,
                                                                         maxHeight: 44,

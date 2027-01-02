@@ -9,6 +9,7 @@ import { catalogApi } from '../../../../services/catalog.service';
 import { QUERY_KEYS, useAuthSession } from '../../../../hooks/use-shop-queries';
 import { useToastStore } from '../../../../stores/toast.store';
 import { ApiClientError } from '../../../../lib/api-client';
+import { withBasePath } from '../../../../lib/base-path';
 import { SettingsHeroSlidesEditor } from '../../../../features/admin-settings/SettingsHeroSlidesEditor';
 import { SettingsCmsPagesEditor } from '../../../../features/admin-settings/SettingsCmsPagesEditor';
 
@@ -177,7 +178,7 @@ export default function AdminSettingsPage() {
                             <div className="btn-group float-right">
                                 <ol className="breadcrumb hide-phone p-0 m-0">
                                     <li className="breadcrumb-item">
-                                        <a href="/admin">Julie</a>
+                                        <a href={withBasePath('/admin')}>Julie</a>
                                     </li>
                                     <li className="breadcrumb-item active">App Settings</li>
                                 </ol>
@@ -358,7 +359,9 @@ export default function AdminSettingsPage() {
                                         </div>
                                         <div className="form-group col-md-2 text-center">
                                             <img
-                                                src={form.logoUrl || '/assets/img/logo.png'}
+                                                src={withBasePath(
+                                                    form.logoUrl || '/assets/img/logo.png',
+                                                )}
                                                 alt="Logo preview"
                                                 style={{ maxHeight: 38, objectFit: 'contain' }}
                                             />

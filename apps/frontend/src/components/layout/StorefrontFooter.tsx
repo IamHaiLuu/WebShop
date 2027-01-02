@@ -6,6 +6,7 @@ import { newsletterSubscribeSchema } from '@webshop/contracts';
 import { catalogApi } from '../../services/catalog.service';
 import { useSiteSettings } from '../../hooks/use-shop-queries';
 import { ApiClientError } from '../../lib/api-client';
+import { withBasePath } from '../../lib/base-path';
 import { useToastStore } from '../../stores/toast.store';
 
 export function StorefrontFooter() {
@@ -15,7 +16,7 @@ export function StorefrontFooter() {
     const showToast = useToastStore((s) => s.showToast);
     const { data: siteSettings } = useSiteSettings();
 
-    const logoSrc = siteSettings?.logoUrl?.trim() || '/assets/img/logo.png';
+    const logoSrc = withBasePath(siteSettings?.logoUrl?.trim() || '/assets/img/logo.png');
     const storeName = siteSettings?.storeName?.trim() || 'Julie';
     const storeAddress =
         siteSettings?.storeAddress?.trim() ||
@@ -146,7 +147,9 @@ export function StorefrontFooter() {
                                     <div className="newsletter-form">
                                         <form
                                             method="POST"
-                                            action="/api/v1/notifications/newsletter"
+                                            action={withBasePath(
+                                                '/api/v1/notifications/newsletter',
+                                            )}
                                             aria-labelledby="footer-newsletter-heading"
                                             onSubmit={(e) => void handleSubscribe(e)}
                                         >

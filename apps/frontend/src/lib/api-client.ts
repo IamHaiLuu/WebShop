@@ -1,5 +1,6 @@
 import { ApiSuccessResponse } from '@webshop/contracts';
 import { ApiClientError, parseApiResponse } from './api-error';
+import { APP_BASE_PATH } from './base-path';
 
 export { ApiClientError } from './api-error';
 
@@ -14,7 +15,7 @@ export function getClientCsrfToken(): string | null {
 }
 
 function getBrowserApiBaseUrl(): string {
-    return process.env.NEXT_PUBLIC_API_BASE_URL || '/api/v1';
+    return (process.env.NEXT_PUBLIC_API_BASE_URL || `${APP_BASE_PATH}/api/v1`).replace(/\/+$/, '');
 }
 
 async function ensureCsrfTokenLoaded(): Promise<string | null> {

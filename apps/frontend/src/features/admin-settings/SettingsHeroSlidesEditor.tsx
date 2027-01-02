@@ -3,6 +3,7 @@
 import React, { useState } from 'react';
 import { SiteHeroSlideDto } from '@webshop/contracts';
 import { catalogApi } from '../../services/catalog.service';
+import { withBasePath } from '../../lib/base-path';
 import { useToastStore } from '../../stores/toast.store';
 
 export function SettingsHeroSlidesEditor({
@@ -139,7 +140,7 @@ export function SettingsHeroSlidesEditor({
                         <div className="row">
                             <div className="col-md-4 mb-3">
                                 <img
-                                    src={slide.bgWebp || slide.bgFallback}
+                                    src={withBasePath(slide.bgWebp || slide.bgFallback)}
                                     alt={slide.title}
                                     className="img-fluid img-thumbnail mb-2"
                                     style={{ width: '100%', maxHeight: 150, objectFit: 'cover' }}

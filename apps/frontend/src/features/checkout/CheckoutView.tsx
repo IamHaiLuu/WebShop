@@ -4,6 +4,7 @@ import React from 'react';
 import Link from 'next/link';
 import { formatUsdPrice, formatVndAmount } from '@webshop/shared-utils';
 import { ListLoadErrorState } from '../../components/shared/ListLoadErrorState';
+import { withBasePath } from '../../lib/base-path';
 import { handleProductImageError, resolveBackendThumbnailUrl } from '../../lib/media-url';
 import { useSiteSettings } from '../catalog/useCatalog';
 import { useCheckoutController } from './useCheckoutController';
@@ -26,6 +27,7 @@ export function CheckoutView() {
         postalCode,
         customerNote,
         setCustomerNote,
+        onlinePaymentAvailable,
         paymentChoice,
         setPaymentChoice,
         couponInput,
@@ -86,7 +88,7 @@ export function CheckoutView() {
                                 <form
                                     className="edit-checkout-form"
                                     method="POST"
-                                    action="/api/v1/orders/checkout"
+                                    action={withBasePath('/api/v1/orders/checkout')}
                                     onSubmit={(e) => {
                                         e.preventDefault();
                                         void submitCheckout(false);
@@ -305,20 +307,25 @@ export function CheckoutView() {
                                                         type="radio"
                                                         name="paymentChoice"
                                                         className="form-check-input"
-                                                        checked={paymentChoice === 'ONLINE'}
+                                                        disabled={!onlinePaymentAvailable}
+                                                        checked={
+                                                            onlinePaymentAvailable &&
+                                                            paymentChoice === 'ONLINE'
+                                                        }
                                                         onChange={() => setPaymentChoice('ONLINE')}
                                                     />
                                                     <label
                                                         htmlFor="pay-method-online"
-                                                        className="form-check-label"
+                                                        className={`form-check-label ${!onlinePaymentAvailable ? 'text-muted' : ''}`}
                                                     >
                                                         <strong>
                                                             Thanh toán trực tuyến (VNPay / Cổng
                                                             thanh toán)
                                                         </strong>
                                                         <div className="small text-muted">
-                                                            Thanh toán nhanh qua thẻ ATM, QR VNPay
-                                                            hoặc cổng thanh toán điện tử.
+                                                            {onlinePaymentAvailable
+                                                                ? 'Thanh toán nhanh qua thẻ ATM, QR VNPay hoặc cổng thanh toán điện tử.'
+                                                                : 'Tạm bảo trì / chưa kích hoạt — vui lòng chọn Thanh toán khi nhận hàng (COD).'}
                                                         </div>
                                                     </label>
                                                 </div>

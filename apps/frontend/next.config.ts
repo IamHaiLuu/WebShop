@@ -1,6 +1,13 @@
 import type { NextConfig } from 'next';
 
+const rawBasePath = (process.env.NEXT_PUBLIC_BASE_PATH || '').trim();
+const normalizedBasePath =
+    rawBasePath && rawBasePath !== '/'
+        ? `/${rawBasePath.replace(/^\/+/, '').replace(/\/+$/, '')}`
+        : '';
+
 const nextConfig: NextConfig = {
+    basePath: normalizedBasePath || undefined,
     // Enable standalone output automatically on Linux/Docker (or when explicitly requested);
     // avoids Windows non-elevated symlink EPERM during local host builds.
     output:

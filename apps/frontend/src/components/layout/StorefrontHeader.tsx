@@ -14,6 +14,7 @@ import {
     useSiteSettings,
 } from '../../hooks/use-shop-queries';
 import { authApi } from '../../services/auth.service';
+import { withBasePath } from '../../lib/base-path';
 import { useToastStore } from '../../stores/toast.store';
 import { HeaderSearchDropdown } from './header/HeaderSearch';
 import { HeaderMiniCart } from './header/HeaderMiniCart';
@@ -107,7 +108,7 @@ export function StorefrontHeader({
         }
     }, [siteSettings?.siteTitle]);
 
-    const logoSrc = siteSettings?.logoUrl?.trim() || '/assets/img/logo.png';
+    const logoSrc = withBasePath(siteSettings?.logoUrl?.trim() || '/assets/img/logo.png');
     const storeName = siteSettings?.storeName?.trim() || 'Julie';
     const customAccent =
         siteSettings?.brandAccentColor && siteSettings.brandAccentColor.toLowerCase() !== '#f76b6a'
@@ -184,7 +185,7 @@ export function StorefrontHeader({
                                     />
                                     <img
                                         className="logo d-none"
-                                        src="/assets/img/logo-light.png"
+                                        src={withBasePath('/assets/img/logo-light.png')}
                                         alt=""
                                         width={69}
                                         height={32}

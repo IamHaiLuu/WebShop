@@ -163,7 +163,8 @@ export class OrdersService {
         idempotencyKey?: string,
     ): Promise<CheckoutResultDto> {
         const runtimeCfg = await this.getRuntimeCheckoutConfig();
-        const isCod = dto.provider === PaymentProviderCode.COD;
+        const effectiveProvider = dto.provider ?? loadAppEnv().PAYMENT_DEFAULT_PROVIDER;
+        const isCod = effectiveProvider === PaymentProviderCode.COD;
         const providerCode = isCod
             ? PaymentProviderCode.COD
             : this.paymentsService.resolveProvider(dto.provider).providerCode;

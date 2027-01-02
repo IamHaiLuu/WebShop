@@ -3,6 +3,7 @@
 import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useSiteSettings } from '../../hooks/use-shop-queries';
+import { withBasePath } from '../../lib/base-path';
 
 export interface HeroSlideItem {
     id: string | number;
@@ -89,10 +90,13 @@ export function HomeHeroBanner({ slides }: { slides?: HeroSlideItem[] }) {
                     <div className="swiper-slide swiper-slide-active" style={{ width: '100%' }}>
                         <div className="slider-content-area">
                             <picture className="slider-bg-picture" aria-hidden="true">
-                                <source srcSet={currentSlide.bgWebp} type="image/webp" />
+                                <source
+                                    srcSet={withBasePath(currentSlide.bgWebp)}
+                                    type="image/webp"
+                                />
                                 <img
                                     className="slider-bg-img"
-                                    src={currentSlide.bgFallback}
+                                    src={withBasePath(currentSlide.bgFallback)}
                                     alt=""
                                     width={1920}
                                     height={800}

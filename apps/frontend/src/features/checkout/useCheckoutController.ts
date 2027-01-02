@@ -32,7 +32,24 @@ export function useCheckoutController() {
     const [country, setCountry] = useState('Vietnam');
     const [postalCode, setPostalCode] = useState('');
     const [customerNote, setCustomerNote] = useState('');
+    const onlinePaymentAvailable = Boolean(
+        session?.paymentProviders?.vnpayEnabled || session?.paymentProviders?.mockEnabled,
+    );
+    const defaultToCod = Boolean(
+        session &&
+        (!onlinePaymentAvailable ||
+            session.paymentProviders?.defaultProvider === PaymentProviderCode.COD),
+    );
     const [paymentChoice, setPaymentChoice] = useState<CheckoutPaymentChoice>('ONLINE');
+    const syncedDefaultPaymentRef = useRef(false);
+
+    useEffect(() => {
+        if (!session || syncedDefaultPaymentRef.current) return;
+        syncedDefaultPaymentRef.current = true;
+        if (defaultToCod) {
+            setPaymentChoice('COD');
+        }
+    }, [session, defaultToCod]);
     const [couponInput, setCouponInput] = useState('');
     const [appliedCouponCode, setAppliedCouponCode] = useState('');
     const [couponFeedback, setCouponFeedback] = useState<{
@@ -282,6 +299,7 @@ export function useCheckoutController() {
         postalCode,
         customerNote,
         setCustomerNote,
+        onlinePaymentAvailable,
         paymentChoice,
         setPaymentChoice,
         couponInput,

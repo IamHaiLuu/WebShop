@@ -6,6 +6,7 @@ import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { updateProfileSchema, UserDto } from '@webshop/contracts';
 import { z } from 'zod';
+import { withBasePath } from '../../lib/base-path';
 import { useAccountActions } from './useAccount';
 
 type ProfileFormValues = z.infer<typeof updateProfileSchema>;
@@ -67,12 +68,12 @@ export function AccountProfileTab({ user }: { user: UserDto }) {
                     <div className="row">
                         <div className="col-md-4 text-center mb-4">
                             <img
-                                src={avatarPreview}
+                                src={withBasePath(avatarPreview)}
                                 alt={user.fullname}
                                 className="rounded-circle border mb-3"
                                 style={{ width: 120, height: 120, objectFit: 'cover' }}
                                 onError={(e) => {
-                                    e.currentTarget.src = '/assetss/img/avatar.jpg';
+                                    e.currentTarget.src = withBasePath('/assetss/img/avatar.jpg');
                                 }}
                             />
                             <div>

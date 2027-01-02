@@ -3,6 +3,7 @@
 import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { RoleCode } from '@webshop/contracts';
+import { withBasePath } from '../../lib/base-path';
 import { buildLoginUrlWithReturn } from '../../lib/return-url';
 import { useAuthSession } from '../auth/useAuth';
 import { useProductReviewActions, useProductReviewsQuery } from './useCatalog';
@@ -86,14 +87,15 @@ export function ProductReviewsSection({ productId }: { productId: number }) {
                                 <div className="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
                                     <div className="d-flex align-items-center gap-2">
                                         <img
-                                            src={rev.authorAvatarUrl}
+                                            src={withBasePath(rev.authorAvatarUrl)}
                                             alt={rev.authorName}
                                             width={36}
                                             height={36}
                                             className="rounded-circle"
                                             style={{ objectFit: 'cover' }}
                                             onError={(e) => {
-                                                e.currentTarget.src = '/assetss/img/avatar.jpg';
+                                                e.currentTarget.src =
+                                                    withBasePath('/assetss/img/avatar.jpg');
                                             }}
                                         />
                                         <div>

@@ -1,6 +1,7 @@
 'use client';
 
 import React, { Suspense, useState } from 'react';
+import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { RoleCode } from '@webshop/contracts';
 import { useAuthSession } from '../../../../hooks/use-shop-queries';
@@ -39,7 +40,7 @@ function AdminOperationsContent() {
                             <div className="btn-group float-right">
                                 <ol className="breadcrumb hide-phone p-0 m-0">
                                     <li className="breadcrumb-item">
-                                        <a href="/admin">Julie</a>
+                                        <Link href="/admin">Julie</Link>
                                     </li>
                                     <li className="breadcrumb-item active">
                                         Operations &amp; Logs

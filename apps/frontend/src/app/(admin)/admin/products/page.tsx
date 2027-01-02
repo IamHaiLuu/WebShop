@@ -11,6 +11,7 @@ import { catalogApi } from '../../../../services/catalog.service';
 import { QUERY_KEYS, useCategories } from '../../../../hooks/use-shop-queries';
 import { useToastStore } from '../../../../stores/toast.store';
 import { ApiClientError } from '../../../../lib/api-client';
+import { withBasePath } from '../../../../lib/base-path';
 import { handleProductImageError } from '../../../../lib/media-url';
 
 interface ProductFormState {
@@ -269,7 +270,7 @@ function AdminProductsContent() {
                             <div className="btn-group float-right">
                                 <ol className="breadcrumb hide-phone p-0 m-0">
                                     <li className="breadcrumb-item">
-                                        <a href="/admin">Julie</a>
+                                        <Link href="/admin">Julie</Link>
                                     </li>
                                     <li className="breadcrumb-item active">Products</li>
                                 </ol>
@@ -334,7 +335,7 @@ function AdminProductsContent() {
                                     <div className="card">
                                         <div className="card-body">
                                             <img
-                                                src={form.imagePreview}
+                                                src={withBasePath(form.imagePreview)}
                                                 className="img-fluid img-thumbnail"
                                                 style={{
                                                     maxHeight: 300,
